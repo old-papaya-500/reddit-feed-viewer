@@ -23,6 +23,29 @@
     <!-- Tabs de navegación -->
     <nav class="nav-tabs" aria-label="Secciones principales">
       <button type="button" id="tabFeed" class="nav-tab active" aria-current="page">🗂️ Feed</button>
+      <div class="header-menu-wrap nav-tab-menu-wrap" id="activityMenuWrap">
+        <button
+          type="button"
+          id="tabActivity"
+          class="nav-tab"
+          aria-expanded="false"
+          aria-haspopup="menu"
+          title="Elegir entre Vista diaria (7×24h) y Vista por calendario"
+        >
+          <span>🕒 Actividad</span>
+          <span class="nav-tab-caret" aria-hidden="true">▾</span>
+        </button>
+        <div id="activityMenuDropdown" class="header-menu-dropdown nav-tab-menu-dropdown hidden" role="menu" aria-label="Vistas de Actividad">
+          <button type="button" id="activityMenuDailyBtn" class="header-menu-item is-active" data-activity-mode="daily" role="menuitemradio" aria-checked="true">
+            <span>🕒 Vista diaria</span>
+            <span class="header-menu-check" aria-hidden="true">✓</span>
+          </button>
+          <button type="button" id="activityMenuCalendarBtn" class="header-menu-item" data-activity-mode="calendar" role="menuitemradio" aria-checked="false">
+            <span>📅 Vista por calendario</span>
+            <span class="header-menu-check" aria-hidden="true">✓</span>
+          </button>
+        </div>
+      </div>
     </nav>
 
     <!-- Buscador de usuario (siempre visible arriba a la derecha) -->
@@ -140,7 +163,7 @@
   </header>
 
   <!-- Banner de estado -->
-  <div id="statusBanner" class="status-banner">
+  <div id="statusBanner" class="status-banner" role="status" aria-live="polite">
     <div class="status-content">
       <span id="statusText">Esperando archivo de datos...</span>
       <span id="statusMeta" class="status-meta"></span>
@@ -202,7 +225,217 @@
     </section>
 
     <!-- ================================================================= -->
-    <!-- SECCIÓN 2: PERFIL DE USUARIO                                      -->
+    <!-- SECCIÓN 2: ACTIVIDAD POR SUBREDDIT (VISTA DIARIA / CALENDARIO)    -->
+    <!-- ================================================================= -->
+    <section id="sectionActivity" class="section-view hidden" aria-label="Actividad por Subreddit">
+      <div class="activity-container">
+        <header class="activity-header-card">
+          <div class="activity-title-row">
+            <div>
+              <h2 id="activityHeadingTitle">🕒 Actividad Semanal por Subreddit</h2>
+              <p id="activityHeadingSubtitle" class="subtitle">Mapas de calor de publicaciones y comentarios en Hora Argentina (ART UTC-3) para detectar bandas pico y valle (excluye bots conocidos)</p>
+            </div>
+            <div class="activity-header-actions">
+              <button
+                type="button"
+                id="activitySyncFeedBtn"
+                class="btn btn-secondary activity-sync-btn"
+                title="Heredar nuevamente las comunidades y fechas configuradas en Armar Feed"
+              >
+                ↺ Sincronizar con Feed
+              </button>
+              <button
+                type="button"
+                id="activityToggleValuesBtn"
+                class="chip activity-values-chip"
+                aria-pressed="false"
+                title="Mostrar u ocultar conteos abreviados dentro de las celdas"
+              >
+                123 Mostrar valores
+              </button>
+            </div>
+          </div>
+
+          <div class="activity-filters-bar">
+            <div class="filter-field activity-sub-field">
+              <span class="activity-field-label" id="activitySubFieldLabel">Comunidades:</span>
+              <div class="multi-select-wrap" id="activitySubMultiWrap">
+                <button
+                  type="button"
+                  id="activitySubMultiBtn"
+                  class="multi-select-btn"
+                  aria-expanded="false"
+                  aria-haspopup="listbox"
+                  aria-labelledby="activitySubFieldLabel activitySubMultiLabel"
+                >
+                  <span id="activitySubMultiLabel">Todas las comunidades</span>
+                  <span aria-hidden="true">▾</span>
+                </button>
+                <div
+                  id="activitySubMultiPanel"
+                  class="multi-select-panel hidden"
+                  role="listbox"
+                  aria-multiselectable="true"
+                  aria-labelledby="activitySubFieldLabel"
+                >
+                  <div class="multi-select-actions">
+                    <button type="button" id="activitySubsAllBtn" class="link-btn">Todas</button>
+                    <span class="link-btn-sep">·</span>
+                    <button type="button" id="activitySubsNoneBtn" class="link-btn">Ninguna</button>
+                  </div>
+                  <div id="activitySubCheckboxes" class="multi-select-list"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="filter-field">
+              <label for="activityDateFrom">Desde:</label>
+              <input type="date" id="activityDateFrom" class="date-input activity-date-input">
+            </div>
+            <div class="filter-field">
+              <label for="activityDateTo">Hasta:</label>
+              <input type="date" id="activityDateTo" class="date-input activity-date-input">
+            </div>
+            <button type="button" id="activityClearDatesBtn" class="link-btn" title="Quitar filtro de fechas">✕ Limpiar fechas</button>
+          </div>
+
+          <div id="activityOverviewBar" class="activity-overview-bar hidden"></div>
+        </header>
+
+        <!-- Estado inicial / vacío -->
+        <div id="activityEmptyState" class="feed-empty-state">
+          <div id="activityEmptyIcon" class="feed-empty-icon">🕒</div>
+          <h3 id="activityEmptyTitle">Actividad Horaria y Semanal</h3>
+          <p id="activityEmptyDesc">Cargá un archivo <code>perfiles_usuarios.json</code> para inspeccionar en qué días y bandas horarias se concentran las publicaciones y los comentarios.</p>
+        </div>
+
+        <!-- Doble Heatmap Apilado (Publicaciones arriba, Comentarios abajo) -->
+        <div id="activityPanelsWrap" class="activity-panels-wrap hidden">
+          <!-- Bloque 1: Publicaciones -->
+          <article class="activity-heatmap-card is-posts">
+            <div class="activity-card-head">
+              <div class="activity-card-title-row">
+                <h3 id="activityPostsTitle">
+                  <span aria-hidden="true">📝</span>
+                  <span>Publicaciones</span>
+                  <span class="activity-tz-badge">ART UTC-3</span>
+                </h3>
+                <div class="heatmap-legend activity-legend" aria-hidden="true">
+                  <span>0</span>
+                  <span class="hm-cell hm-lvl-0"></span>
+                  <span>Valle</span>
+                  <span class="hm-cell act-post-lvl-1"></span>
+                  <span class="hm-cell act-post-lvl-2"></span>
+                  <span class="hm-cell act-post-lvl-3"></span>
+                  <span class="hm-cell act-post-lvl-4"></span>
+                  <span>Pico</span>
+                </div>
+              </div>
+              <div id="activityPostsInsights" class="activity-band-insights"></div>
+            </div>
+
+            <div
+              id="activityPostsGridWrap"
+              class="activity-grid-scroll"
+              tabindex="0"
+              role="region"
+              aria-labelledby="activityPostsTitle"
+            ></div>
+            <p id="activityPostsHoverInfo" class="activity-hover-readout">Pasá el cursor sobre una celda para inspeccionar su detalle horario.</p>
+          </article>
+
+          <!-- Bloque 2: Comentarios -->
+          <article class="activity-heatmap-card is-comments">
+            <div class="activity-card-head">
+              <div class="activity-card-title-row">
+                <h3 id="activityCommentsTitle">
+                  <span aria-hidden="true">💬</span>
+                  <span>Comentarios</span>
+                  <span class="activity-tz-badge">ART UTC-3</span>
+                </h3>
+                <div class="heatmap-legend activity-legend" aria-hidden="true">
+                  <span>0</span>
+                  <span class="hm-cell hm-lvl-0"></span>
+                  <span>Valle</span>
+                  <span class="hm-cell act-comm-lvl-1"></span>
+                  <span class="hm-cell act-comm-lvl-2"></span>
+                  <span class="hm-cell act-comm-lvl-3"></span>
+                  <span class="hm-cell act-comm-lvl-4"></span>
+                  <span>Pico</span>
+                </div>
+              </div>
+              <div id="activityCommentsInsights" class="activity-band-insights"></div>
+            </div>
+
+            <div
+              id="activityCommentsGridWrap"
+              class="activity-grid-scroll"
+              tabindex="0"
+              role="region"
+              aria-labelledby="activityCommentsTitle"
+            ></div>
+            <p id="activityCommentsHoverInfo" class="activity-hover-readout">Pasá el cursor sobre una celda para inspeccionar su detalle horario.</p>
+          </article>
+        </div>
+
+        <!-- Vista por Calendario (Actividad por Fecha Natural ART UTC-3) -->
+        <div id="activityCalendarWrap" class="activity-calendar-wrap hidden">
+          <article id="activityCalendarCard" class="activity-heatmap-card activity-calendar-card is-combo">
+            <div class="activity-card-head">
+              <div class="activity-card-title-row">
+                <div class="activity-cal-toggles" role="group" aria-label="Tipos de actividad en el calendario">
+                  <button
+                    type="button"
+                    id="activityCalTogglePostsBtn"
+                    class="chip activity-cal-toggle is-posts active"
+                    aria-pressed="true"
+                    title="Incluir o excluir publicaciones del calendario"
+                  >
+                    <span class="activity-cal-toggle-check" aria-hidden="true">✓</span>
+                    <span aria-hidden="true">📝</span>
+                    <span>Publicaciones</span>
+                  </button>
+                  <button
+                    type="button"
+                    id="activityCalToggleCommentsBtn"
+                    class="chip activity-cal-toggle is-comments active"
+                    aria-pressed="true"
+                    title="Incluir o excluir comentarios del calendario"
+                  >
+                    <span class="activity-cal-toggle-check" aria-hidden="true">✓</span>
+                    <span aria-hidden="true">💬</span>
+                    <span>Comentarios</span>
+                  </button>
+                  <span class="activity-tz-badge">ART UTC-3</span>
+                </div>
+                <div id="activityCalendarLegend" class="heatmap-legend activity-legend" aria-hidden="true">
+                  <span>0</span>
+                  <span class="hm-cell hm-lvl-0"></span>
+                  <span>Valle</span>
+                  <span class="hm-cell act-combo-lvl-1" data-cal-legend-lvl="1"></span>
+                  <span class="hm-cell act-combo-lvl-2" data-cal-legend-lvl="2"></span>
+                  <span class="hm-cell act-combo-lvl-3" data-cal-legend-lvl="3"></span>
+                  <span class="hm-cell act-combo-lvl-4" data-cal-legend-lvl="4"></span>
+                  <span>Pico</span>
+                </div>
+              </div>
+              <div id="activityCalendarInsights" class="activity-band-insights"></div>
+            </div>
+
+            <div
+              id="activityCalendarGridWrap"
+              class="activity-calendar-stage"
+              role="region"
+              aria-label="Calendario de actividad diaria en Hora Argentina (ART UTC-3)"
+            ></div>
+            <p id="activityCalendarHoverInfo" class="activity-hover-readout">Pasá el cursor sobre un día del calendario para inspeccionar su actividad.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- SECCIÓN 3: PERFIL DE USUARIO                                      -->
     <!-- ================================================================= -->
     <section id="sectionProfile" class="section-view hidden" aria-label="Ficha de usuario">
       <div class="profile-container">
@@ -403,14 +636,17 @@
         <div class="feed-builder-col-right">
           <div>
             <h4 class="sidebar-block-label">Rango de fechas (ART)</h4>
+            <p id="feedDateRangeAvailable" class="feed-date-range-available">
+              Cargá un archivo JSON para detectar el período disponible.
+            </p>
             <div class="date-range-fields">
               <div class="date-field">
                 <label for="feedDateFrom">Desde</label>
-                <input type="date" id="feedDateFrom" class="date-input">
+                <input type="date" id="feedDateFrom" class="date-input" aria-describedby="feedDateRangeAvailable">
               </div>
               <div class="date-field">
                 <label for="feedDateTo">Hasta</label>
-                <input type="date" id="feedDateTo" class="date-input">
+                <input type="date" id="feedDateTo" class="date-input" aria-describedby="feedDateRangeAvailable">
               </div>
             </div>
             <button type="button" id="clearDatesBtn" class="link-btn mt-sm">✕ Limpiar fechas</button>
@@ -475,20 +711,24 @@
     </div>
   </dialog>
 
-  <!-- Modal de Loading Global (no bloqueante, con barra de progreso en tiempo real) -->
-  <dialog id="loadingDialog" class="loading-dialog" aria-labelledby="loadingTitle" aria-live="polite">
+  <!-- Modal de Loading Global (no bloqueante, con barra de progreso en tiempo real y cancelación opcional) -->
+  <dialog id="loadingDialog" class="loading-dialog" aria-labelledby="loadingTitle">
     <div class="loading-modal-content">
       <div class="loading-spinner" aria-hidden="true"></div>
       <h3 id="loadingTitle">Procesando...</h3>
       <p id="loadingDetail" class="loading-detail">Por favor esperá un instante...</p>
-      <div class="loading-progress-track">
-        <div id="loadingProgressBar" class="loading-progress-fill indeterminate"></div>
-      </div>
+      <progress id="loadingProgressBar" class="loading-progress" max="100" aria-labelledby="loadingTitle"></progress>
       <span id="loadingPercent" class="loading-percent"></span>
+      <div id="loadingActions" class="loading-actions hidden">
+        <button type="button" id="loadingCancelBtn" class="btn btn-secondary loading-cancel-btn">
+          ✕ Cancelar carga
+        </button>
+      </div>
     </div>
   </dialog>
 
   <script src="app.js"></script>
   <script src="faq.js"></script>
+  <script src="activity.js"></script>
 </body>
 </html>

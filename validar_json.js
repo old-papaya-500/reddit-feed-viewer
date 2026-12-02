@@ -258,8 +258,30 @@ async function validateLargeJsonStream(filePath, fileSize) {
   });
 }
 
+function showHelp() {
+  console.log(`
+Uso de validar_json.js (Validador de Estructura JSON en Streaming):
+
+  1) Modo Interactivo (sin argumentos):
+     node validar_json.js
+
+  2) Modo CLI:
+     node validar_json.js --input <archivo.json>
+     node validar_json.js <archivo.json>
+
+Opciones:
+  --input, -i <archivo>  Ruta al archivo JSON a validar
+  --help, -h             Muestra este mensaje de ayuda
+`);
+}
+
 async function main() {
   const cliArgs = parseArgs();
+
+  if (cliArgs.help) {
+    showHelp();
+    process.exit(0);
+  }
 
   console.log('========================================================');
   console.log('  Validador de Estructura JSON para Archivos Grandes');
@@ -387,11 +409,22 @@ async function main() {
   } else {
     console.log('\n⚠️  CONCLUSIÓN: El archivo JSON en disco está truncado o malformado.');
     console.log('   Deberás volver a ejecutar consolidar_perfiles.js y esperar a que finalice el mensaje de cierre.');
+    process.exitCode = 1;
   }
   console.log('========================================================\n');
 }
 
-main().catch(err => {
-  console.error('\nError fatal en el validador:', err);
-  process.exit(1);
-});
+module.exports = {
+  parseArgs,
+  findJsonFiles,
+  inspectHeadAndTail,
+  validateLargeJsonStream,
+  main
+};
+
+if (require.main === module) {
+  main().catch(err => {
+    console.error('\nError fatal en el validador:', err);
+    process.exit(1);
+  });
+}

@@ -13,12 +13,69 @@
   let selectedProfile = null;
   let previousView = 'feed';
   let currentView = 'feed';
-  const savedScrollByView = { feed: 0, profile: 0 };
+  const savedScrollByView = { feed: 0, activity: 0, profile: 0 };
 
   // Índices globales para búsquedas instantáneas en memoria
   const userProfileMap = new Map();   // username.toLowerCase() -> perfil
   const commentsByPostId = new Map(); // postId -> Array de comentarios
   const postById = new Map();         // postId -> objeto post
+  const activityBySub = new Map();    // subreddit -> { posts: Uint32Array(168), comments: Uint32Array(168), totalPosts, totalComments }
+  const dailyActivityBySub = new Map(); // subreddit -> { subreddit, dates: { [isoDate]: { posts, comments, total } }, minDate, maxDate, activeDaysCount, totalPosts, totalComments }
+
+  function createEmptyDailyActivityBucket(subreddit = 'all') {
+    return {
+      subreddit,
+      dates: Object.create(null),
+      minDate: '',
+      maxDate: '',
+      activeDaysCount: 0,
+      totalPosts: 0,
+      totalComments: 0
+    };
+  }
+
+  let dailyActivityTotals = createEmptyDailyActivityBucket('all');
+
+  function createEmptyDatasetDateRange() {
+    return {
+      minTs: null,
+      maxTs: null,
+      minIsoArt: '',
+      maxIsoArt: '',
+      minDisplayArt: '',
+      maxDisplayArt: '',
+      minDateTimeArt: '',
+      maxDateTimeArt: ''
+    };
+  }
+
+  function formatArtDateParts(utcSeconds) {
+    const num = Number(utcSeconds);
+    if (!Number.isFinite(num) || num <= 0) return null;
+    const artMs = (Math.floor(num) - 10800) * 1000; // ART UTC-3 fijo (-3 * 3600)
+    const d = new Date(artMs);
+    const yyyy = String(d.getUTCFullYear());
+    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(d.getUTCDate()).padStart(2, '0');
+    const hh = String(d.getUTCHours()).padStart(2, '0');
+    const min = String(d.getUTCMinutes()).padStart(2, '0');
+    return {
+      isoDate: `${yyyy}-${mm}-${dd}`,
+      displayDate: `${dd}/${mm}/${yyyy}`,
+      displayDateTime: `${dd}/${mm}/${yyyy} ${hh}:${min}`
+    };
+  }
+
+  // Rango de fechas global disponible en el JSON cargado (primer y último post/comentario en ART UTC-3)
+  let datasetDateRange = createEmptyDatasetDateRange();
+
+  // Bots utilitarios excluidos de los heatmaps de actividad del subreddit ([deleted] sí se contabiliza)
+  const ACTIVITY_UTILITY_BOTS = new Set([
+    'automoderator',
+    'robo-tina',
+    'canillitabot',
+    'empleadoestatalbot'
+  ]);
 
   // Feed state (solo posts)
   let feedItems = [];        // todos los posts filtrados
@@ -36,13 +93,14 @@
   // 2. Referencias DOM
   // =========================================================================
   const tabFeed           = document.getElementById('tabFeed');
-  const tabRanking        = document.getElementById('tabRanking');
-  const tabGraph          = document.getElementById('tabGraph');
+  const activityMenuWrap  = document.getElementById('activityMenuWrap');
+  const tabActivity       = document.getElementById('tabActivity');
+  const activityMenuDropdown    = document.getElementById('activityMenuDropdown');
+  const activityMenuDailyBtn    = document.getElementById('activityMenuDailyBtn');
+  const activityMenuCalendarBtn = document.getElementById('activityMenuCalendarBtn');
   const sectionFeed       = document.getElementById('sectionFeed');
-  const sectionRanking    = document.getElementById('sectionRanking');
+  const sectionActivity   = document.getElementById('sectionActivity');
   const sectionProfile    = document.getElementById('sectionProfile');
-  const sectionGraph      = document.getElementById('sectionGraph');
-  const profileOpenGraphBtn = document.getElementById('profileOpenGraphBtn');
 
   const fileInput         = document.getElementById('fileInput');
   const filesMenuWrap     = document.getElementById('filesMenuWrap');
@@ -78,6 +136,7 @@
   const subCheckboxList   = document.getElementById('subCheckboxList');
   const subsSelectAll     = document.getElementById('subsSelectAll');
   const subsSelectNone    = document.getElementById('subsSelectNone');
+  const feedDateRangeAvailable = document.getElementById('feedDateRangeAvailable');
   const feedDateFrom      = document.getElementById('feedDateFrom');
   const feedDateTo        = document.getElementById('feedDateTo');
   const clearDatesBtn     = document.getElementById('clearDatesBtn');
@@ -106,12 +165,6 @@
   const feedBuilderUploadBtn  = document.getElementById('feedBuilderUploadBtn');
   const feedBuilderFieldset   = document.getElementById('feedBuilderFieldset');
 
-  // Ranking
-  const rankingSortSelect = document.getElementById('rankingSortSelect');
-  const rankingSubFilter  = document.getElementById('rankingSubFilter');
-  const rankingCount      = document.getElementById('rankingCount');
-  const rankingList       = document.getElementById('rankingList');
-
   // Perfil de Usuario
   const backBtn           = document.getElementById('backBtn');
   const backBtnText       = document.getElementById('backBtnText');
@@ -134,8 +187,6 @@
   const profileSubsAllBtn    = document.getElementById('profileSubsAllBtn');
   const profileSubsNoneBtn   = document.getElementById('profileSubsNoneBtn');
   const profileSubCheckboxes = document.getElementById('profileSubCheckboxes');
-  const userHeatmapGrid      = document.getElementById('userHeatmapGrid');
-  const heatmapSummary       = document.getElementById('heatmapSummary');
   const timelineSortChips    = document.querySelectorAll('[data-timeline-sort]');
   const timelineChips     = document.querySelectorAll('.timeline-filters .chip');
   const timelineCount     = document.getElementById('timelineCount');
@@ -166,49 +217,143 @@
   const loadingDetail           = document.getElementById('loadingDetail');
   const loadingProgressBar      = document.getElementById('loadingProgressBar');
   const loadingPercent          = document.getElementById('loadingPercent');
+  const loadingActions          = document.getElementById('loadingActions');
+  const loadingCancelBtn        = document.getElementById('loadingCancelBtn');
 
-  if (loadingDialog) {
-    // Evitar cierre accidental con Escape mientras hay un proceso en curso
-    loadingDialog.addEventListener('cancel', e => e.preventDefault());
+  let activeFileLoadController = null;
+
+  function nowMs() {
+    return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+      ? performance.now()
+      : Date.now();
+  }
+
+  function createCancelController() {
+    if (typeof AbortController === 'function') {
+      return new AbortController();
+    }
+    const listeners = new Set();
+    const signal = {
+      aborted: false,
+      addEventListener(ev, fn) {
+        if (ev === 'abort' && typeof fn === 'function') listeners.add(fn);
+      },
+      removeEventListener(ev, fn) {
+        if (ev === 'abort') listeners.delete(fn);
+      }
+    };
+    return {
+      signal,
+      abort() {
+        if (signal.aborted) return;
+        signal.aborted = true;
+        Array.from(listeners).forEach(fn => {
+          try { fn(); } catch (_) {}
+        });
+        listeners.clear();
+      }
+    };
+  }
+
+  function createFileLoadAbortError() {
+    const err = new Error('Carga de archivo cancelada por el usuario.');
+    err.name = 'AbortError';
+    err.isUserCancel = true;
+    return err;
+  }
+
+  function isAbortError(err) {
+    if (!err) return false;
+    return Boolean(err.isUserCancel || err.name === 'AbortError' || err.code === 20);
+  }
+
+  function throwIfAborted(signal) {
+    if (signal && signal.aborted) {
+      throw createFileLoadAbortError();
+    }
   }
 
   const LoadingModal = {
+    _onCancel: null,
+    _isCancelling: false,
     async yieldToUI() {
       await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
     },
-    async show(title, detail = 'Por favor esperá un instante...', pct = null) {
+    _configureCancel(onCancel, cancelLabel) {
+      if (typeof onCancel === 'function') {
+        this._onCancel = onCancel;
+        this._isCancelling = false;
+        if (loadingActions) loadingActions.classList.remove('hidden');
+        if (loadingCancelBtn) {
+          loadingCancelBtn.disabled = false;
+          loadingCancelBtn.textContent = cancelLabel || '✕ Cancelar carga';
+        }
+      } else {
+        this._onCancel = null;
+        this._isCancelling = false;
+        if (loadingActions) loadingActions.classList.add('hidden');
+        if (loadingCancelBtn) {
+          loadingCancelBtn.disabled = false;
+          loadingCancelBtn.textContent = '✕ Cancelar carga';
+        }
+      }
+    },
+    async show(title, detail = 'Por favor esperá un instante...', pct = null, opts = {}) {
       if (!loadingDialog) return;
+      const wasOpen = Boolean(loadingDialog.open);
       if (loadingTitle) loadingTitle.textContent = title || 'Procesando...';
       if (loadingDetail) loadingDetail.textContent = detail || '';
+      this._configureCancel(opts && opts.onCancel, opts && opts.cancelLabel);
       this._setProgress(pct);
-      if (!loadingDialog.open) {
+      if (!wasOpen) {
         if (typeof loadingDialog.showModal === 'function') loadingDialog.showModal();
         else loadingDialog.setAttribute('open', '');
+      } else if (this._onCancel && loadingCancelBtn && typeof loadingCancelBtn.focus === 'function') {
+        loadingCancelBtn.focus();
       }
       // Garantizar que el navegador pinte el modal antes de comenzar trabajo intensivo
       await this.yieldToUI();
     },
     async update(detail, pct = null, title = null) {
       if (!loadingDialog) return;
+      if (this._isCancelling) return;
       if (title && loadingTitle) loadingTitle.textContent = title;
       if (detail !== undefined && detail !== null && loadingDetail) loadingDetail.textContent = detail;
       this._setProgress(pct);
       await new Promise(r => setTimeout(r, 0));
     },
+    requestCancel() {
+      if (!this._onCancel || this._isCancelling) return false;
+      this._isCancelling = true;
+      if (loadingCancelBtn) {
+        loadingCancelBtn.disabled = true;
+        loadingCancelBtn.textContent = 'Cancelando carga...';
+      }
+      if (loadingDetail) {
+        loadingDetail.textContent = 'Deteniendo lectura y liberando memoria temporal...';
+      }
+      const cb = this._onCancel;
+      try {
+        cb();
+      } catch (_) {}
+      return true;
+    },
+    isCancellable() {
+      return Boolean(this._onCancel && !this._isCancelling);
+    },
     _setProgress(pct) {
       if (!loadingProgressBar || !loadingPercent) return;
       if (pct === null || pct === undefined || Number.isNaN(pct)) {
-        loadingProgressBar.classList.add('indeterminate');
-        loadingProgressBar.style.width = '';
+        loadingProgressBar.removeAttribute('value');
         loadingPercent.textContent = '';
       } else {
         const clamped = Math.max(0, Math.min(100, Math.round(pct)));
-        loadingProgressBar.classList.remove('indeterminate');
-        loadingProgressBar.style.width = `${clamped}%`;
+        loadingProgressBar.setAttribute('value', String(clamped));
         loadingPercent.textContent = `${clamped}%`;
       }
     },
     hide() {
+      this._configureCancel(null);
       if (!loadingDialog) return;
       try {
         if (loadingDialog.open && typeof loadingDialog.close === 'function') {
@@ -220,14 +365,48 @@
     }
   };
 
+  if (loadingCancelBtn) {
+    loadingCancelBtn.addEventListener('click', () => {
+      LoadingModal.requestCancel();
+    });
+  }
+
+  if (loadingDialog) {
+    // Si la operación admite cancelación, Escape cancela la carga de forma controlada; si no, evita cerrar el modal
+    loadingDialog.addEventListener('cancel', e => {
+      e.preventDefault();
+      LoadingModal.requestCancel();
+    });
+  }
+
   window.RedditLoadingModal = LoadingModal;
 
   // =========================================================================
   // 3. Temas Claro / Oscuro y Estilos Visuales (Menú unificado "Apariencia")
   // =========================================================================
+  function fitHeaderDropdownInViewport(dropdownEl) {
+    if (!dropdownEl || typeof dropdownEl.getBoundingClientRect !== 'function') return;
+    dropdownEl.style.left = '';
+    dropdownEl.style.right = '';
+    const rect = dropdownEl.getBoundingClientRect();
+    const vw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 1280;
+    if (rect.left < 8) {
+      dropdownEl.style.left = '0';
+      dropdownEl.style.right = 'auto';
+    } else if (rect.right > vw - 8) {
+      dropdownEl.style.left = 'auto';
+      dropdownEl.style.right = '0';
+    }
+  }
+
   function closeVisualMenu() {
     if (visualMenuDropdown) visualMenuDropdown.classList.add('hidden');
     if (visualMenuBtn) visualMenuBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  function closeActivityMenu() {
+    if (activityMenuDropdown) activityMenuDropdown.classList.add('hidden');
+    if (tabActivity) tabActivity.setAttribute('aria-expanded', 'false');
   }
 
   function updateThemeToggleUI(isDark) {
@@ -284,25 +463,11 @@
       });
     });
 
-    function fitHeaderDropdownInViewport(dropdownEl) {
-      if (!dropdownEl || typeof dropdownEl.getBoundingClientRect !== 'function') return;
-      dropdownEl.style.left = '';
-      dropdownEl.style.right = '';
-      const rect = dropdownEl.getBoundingClientRect();
-      const vw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 1280;
-      if (rect.left < 8) {
-        dropdownEl.style.left = '0';
-        dropdownEl.style.right = 'auto';
-      } else if (rect.right > vw - 8) {
-        dropdownEl.style.left = 'auto';
-        dropdownEl.style.right = '0';
-      }
-    }
-
     if (visualMenuBtn && visualMenuDropdown) {
       visualMenuBtn.addEventListener('click', e => {
         e.stopPropagation();
         closeFilesMenu();
+        closeActivityMenu();
         const willOpen = visualMenuDropdown.classList.contains('hidden');
         visualMenuDropdown.classList.toggle('hidden', !willOpen);
         visualMenuBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
@@ -365,39 +530,30 @@
     document.body.classList.toggle('view-feed', name === 'feed');
     if (name !== 'feed') hideFeedScrollDatePill();
     sectionFeed.classList.add('hidden');
-    if (sectionRanking) sectionRanking.classList.add('hidden');
+    if (sectionActivity) sectionActivity.classList.add('hidden');
     sectionProfile.classList.add('hidden');
-    if (sectionGraph) sectionGraph.classList.add('hidden');
     tabFeed.classList.remove('active');
-    if (tabRanking) tabRanking.classList.remove('active');
-    if (tabGraph) tabGraph.classList.remove('active');
+    if (tabActivity) tabActivity.classList.remove('active');
     tabFeed.removeAttribute('aria-current');
-    if (tabRanking) tabRanking.removeAttribute('aria-current');
-    if (tabGraph) tabGraph.removeAttribute('aria-current');
+    if (tabActivity) tabActivity.removeAttribute('aria-current');
 
     if (name === 'feed') {
       sectionFeed.classList.remove('hidden');
       tabFeed.classList.add('active');
       tabFeed.setAttribute('aria-current', 'page');
-    } else if (name === 'ranking' && sectionRanking) {
-      sectionRanking.classList.remove('hidden');
-      if (tabRanking) {
-        tabRanking.classList.add('active');
-        tabRanking.setAttribute('aria-current', 'page');
+    } else if (name === 'activity' && sectionActivity) {
+      sectionActivity.classList.remove('hidden');
+      if (tabActivity) {
+        tabActivity.classList.add('active');
+        tabActivity.setAttribute('aria-current', 'page');
       }
-      renderRankingList();
-    } else if (name === 'graph' && sectionGraph) {
-      sectionGraph.classList.remove('hidden');
-      if (tabGraph) {
-        tabGraph.classList.add('active');
-        tabGraph.setAttribute('aria-current', 'page');
-      }
-      if (window.RedditGraphController && !opts.skipAutoGraphBuild) {
-        window.RedditGraphController.onSectionVisible();
+      if (window.RedditActivityController && typeof window.RedditActivityController.onSectionVisible === 'function') {
+        window.RedditActivityController.onSectionVisible();
       }
     } else if (name === 'profile') {
       sectionProfile.classList.remove('hidden');
-      backBtnText.textContent = 'Volver al Feed';
+      if (previousView === 'activity') backBtnText.textContent = 'Volver a Actividad';
+      else backBtnText.textContent = 'Volver al Feed';
     }
 
     if (opts.restoreScroll && savedScrollByView[name] > 0) {
@@ -411,43 +567,111 @@
     }
   }
 
-  tabFeed.addEventListener('click', () => { previousView = 'feed'; showView('feed'); });
-  if (tabRanking) {
-    tabRanking.addEventListener('click', () => { previousView = 'ranking'; showView('ranking'); });
-  }
-  if (tabGraph) {
-    tabGraph.addEventListener('click', () => { previousView = 'graph'; showView('graph'); });
-  }
-  backBtn.addEventListener('click', () => showView(previousView, { restoreScroll: true }));
-
-  let profileOriginBeforeGraph = 'feed';
-  if (profileOpenGraphBtn) {
-    profileOpenGraphBtn.addEventListener('click', () => {
-      if (!selectedProfile || !selectedProfile.usuario) return;
-      profileOriginBeforeGraph = (previousView === 'ranking') ? 'ranking' : 'feed';
-      previousView = 'graph';
-      showView('graph', { skipAutoGraphBuild: true });
-      if (window.RedditGraphController) {
-        window.RedditGraphController.openEgoForUser(selectedProfile.usuario, { egoOnly: true });
-      }
-    });
-  }
-
-  function returnToUserProfileFromGraph(username) {
-    const targetName = username || (selectedProfile && selectedProfile.usuario) || '';
-    const profile = targetName ? userProfileMap.get(targetName.toLowerCase()) : selectedProfile;
-    if (profile) {
-      previousView = profileOriginBeforeGraph || 'feed';
-      selectUser(profile);
-    } else {
-      showView('feed');
+  function syncActivityMenuUI(mode) {
+    const isCal = mode === 'calendar';
+    if (activityMenuDailyBtn) {
+      activityMenuDailyBtn.classList.toggle('is-active', !isCal);
+      activityMenuDailyBtn.setAttribute('aria-checked', !isCal ? 'true' : 'false');
+    }
+    if (activityMenuCalendarBtn) {
+      activityMenuCalendarBtn.classList.toggle('is-active', isCal);
+      activityMenuCalendarBtn.setAttribute('aria-checked', isCal ? 'true' : 'false');
     }
   }
 
+  function openActivityMode(mode) {
+    const normalized = mode === 'calendar' ? 'calendar' : 'daily';
+    syncActivityMenuUI(normalized);
+    closeActivityMenu();
+    if (window.RedditActivityController && typeof window.RedditActivityController.setViewMode === 'function') {
+      window.RedditActivityController.setViewMode(normalized);
+    }
+    previousView = 'activity';
+    showView('activity');
+  }
+
+  tabFeed.addEventListener('click', () => { closeActivityMenu(); previousView = 'feed'; showView('feed'); });
+  if (tabActivity && activityMenuDropdown) {
+    tabActivity.addEventListener('click', e => {
+      e.stopPropagation();
+      closeFilesMenu();
+      closeVisualMenu();
+      const willOpen = activityMenuDropdown.classList.contains('hidden');
+      activityMenuDropdown.classList.toggle('hidden', !willOpen);
+      tabActivity.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      if (willOpen) fitHeaderDropdownInViewport(activityMenuDropdown);
+    });
+
+    tabActivity.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        closeFilesMenu();
+        closeVisualMenu();
+        activityMenuDropdown.classList.remove('hidden');
+        tabActivity.setAttribute('aria-expanded', 'true');
+        fitHeaderDropdownInViewport(activityMenuDropdown);
+        if (activityMenuDailyBtn && typeof activityMenuDailyBtn.focus === 'function') {
+          activityMenuDailyBtn.focus();
+        }
+      } else if (e.key === 'Escape' && !activityMenuDropdown.classList.contains('hidden')) {
+        e.preventDefault();
+        closeActivityMenu();
+      }
+    });
+
+    activityMenuDropdown.addEventListener('keydown', e => {
+      const items = [activityMenuDailyBtn, activityMenuCalendarBtn].filter(Boolean);
+      if (items.length === 0) return;
+      const idx = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const next = items[(idx + 1 + items.length) % items.length];
+        if (next && typeof next.focus === 'function') next.focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const prev = items[(idx - 1 + items.length) % items.length];
+        if (prev && typeof prev.focus === 'function') prev.focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        if (items[0] && typeof items[0].focus === 'function') items[0].focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        const last = items[items.length - 1];
+        if (last && typeof last.focus === 'function') last.focus();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeActivityMenu();
+        if (typeof tabActivity.focus === 'function') tabActivity.focus();
+      } else if (e.key === 'Tab') {
+        closeActivityMenu();
+      }
+    });
+
+    document.addEventListener('click', e => {
+      if (activityMenuWrap && typeof activityMenuWrap.contains === 'function' && !activityMenuWrap.contains(e.target)) {
+        closeActivityMenu();
+      }
+    });
+  } else if (tabActivity) {
+    tabActivity.addEventListener('click', () => { previousView = 'activity'; showView('activity'); });
+  }
+
+  if (activityMenuDailyBtn) {
+    activityMenuDailyBtn.addEventListener('click', () => openActivityMode('daily'));
+  }
+  if (activityMenuCalendarBtn) {
+    activityMenuCalendarBtn.addEventListener('click', () => openActivityMode('calendar'));
+  }
+
+  backBtn.addEventListener('click', () => showView(previousView, { restoreScroll: true }));
+
   // =========================================================================
-  // 5. Carga e Indexación de Datos
+  // 5. Carga e Indexación de Datos (con Staging Atómico y Cancelación Limpia)
   // =========================================================================
-  async function loadData(jsonObj, sourceName) {
+  async function loadData(jsonObj, sourceName, opts = {}) {
+    const signal = opts && opts.signal ? opts.signal : null;
+    throwIfAborted(signal);
+
     let list = [];
     let meta = null;
 
@@ -458,7 +682,7 @@
       meta = jsonObj.metadata;
     } else {
       alert('El formato del archivo no es válido.');
-      return;
+      return false;
     }
 
     function isDeletedProfile(p) {
@@ -468,83 +692,283 @@
       return !u || u === '[deleted]' || u === '[removed]';
     }
 
-    allProfiles = [];
-    availableSubreddits.clear();
-    userProfileMap.clear();
-    commentsByPostId.clear();
-    postById.clear();
+    function isUtilityBotUsername(username) {
+      if (!username) return false;
+      return ACTIVITY_UTILITY_BOTS.has(String(username).trim().toLowerCase());
+    }
+
+    function utcToArtActivitySlot(ts) {
+      const num = Number(ts);
+      if (!Number.isFinite(num) || num <= 0) return -1;
+      const artSec = Math.floor(num) - 10800; // ART UTC-3 fijo
+      const days = Math.floor(artSec / 86400);
+      const dayIdx = (((days + 3) % 7) + 7) % 7; // 1970-01-01 fue jueves (3) -> 0=Lun..6=Dom
+      const secOfDay = ((artSec % 86400) + 86400) % 86400;
+      const hour = Math.floor(secOfDay / 3600);
+      return dayIdx * 24 + hour;
+    }
+
+    const artDayIsoCache = new Map();
+    function utcToArtIsoDate(ts) {
+      const num = Number(ts);
+      if (!Number.isFinite(num) || num <= 0) return '';
+      const artSec = Math.floor(num) - 10800; // ART UTC-3 fijo
+      const days = Math.floor(artSec / 86400);
+      let cached = artDayIsoCache.get(days);
+      if (cached !== undefined) return cached;
+      const d = new Date(days * 86400000);
+      const yyyy = String(d.getUTCFullYear());
+      const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+      const dd = String(d.getUTCDate()).padStart(2, '0');
+      cached = `${yyyy}-${mm}-${dd}`;
+      artDayIsoCache.set(days, cached);
+      return cached;
+    }
+
+    // Estructuras temporales de staging: si el usuario cancela a mitad de indexación,
+    // no quedan datos parciales ni se destruye un dataset previamente cargado en RAM.
+    const nextProfiles = [];
+    const nextSubreddits = new Set();
+    const nextUserProfileMap = new Map();
+    const nextCommentsByPostId = new Map();
+    const nextPostById = new Map();
+    const nextActivityBySub = new Map();
+    const nextDailyActivityBySub = new Map();
+    const nextDailyActivityTotals = createEmptyDailyActivityBucket('all');
+    let nextDatasetDateRange = createEmptyDatasetDateRange();
+
+    function getOrCreateSubActivityBucket(subName) {
+      const key = subName || 'otros';
+      let rec = nextActivityBySub.get(key);
+      if (!rec) {
+        rec = {
+          subreddit: key,
+          posts: new Uint32Array(168),
+          comments: new Uint32Array(168),
+          totalPosts: 0,
+          totalComments: 0
+        };
+        nextActivityBySub.set(key, rec);
+      }
+      return rec;
+    }
+
+    function getOrCreateSubDailyBucket(subName) {
+      const key = subName || 'otros';
+      let rec = nextDailyActivityBySub.get(key);
+      if (!rec) {
+        rec = createEmptyDailyActivityBucket(key);
+        nextDailyActivityBySub.set(key, rec);
+      }
+      return rec;
+    }
+
+    function incrementDailyBucket(bucket, dateKey, isPost) {
+      let dayEntry = bucket.dates[dateKey];
+      if (!dayEntry) {
+        dayEntry = { posts: 0, comments: 0, total: 0 };
+        bucket.dates[dateKey] = dayEntry;
+        bucket.activeDaysCount++;
+        if (!bucket.minDate || dateKey < bucket.minDate) bucket.minDate = dateKey;
+        if (!bucket.maxDate || dateKey > bucket.maxDate) bucket.maxDate = dateKey;
+      }
+      if (isPost) {
+        dayEntry.posts++;
+        bucket.totalPosts++;
+      } else {
+        dayEntry.comments++;
+        bucket.totalComments++;
+      }
+      dayEntry.total++;
+    }
+
+    function recordNaturalDateActivity(subName, dateKey, isPost) {
+      if (!dateKey) return;
+      incrementDailyBucket(getOrCreateSubDailyBucket(subName), dateKey, isPost);
+      incrementDailyBucket(nextDailyActivityTotals, dateKey, isPost);
+    }
+
+    let minCreatedUtc = Infinity;
+    let maxCreatedUtc = -Infinity;
+    const deferredActivityComments = [];
 
     // Indexación en memoria en bloques cooperativos para no congelar la interfaz
     const total = list.length;
     const CHUNK_SIZE = 2500;
+    let lastIndexYieldMs = nowMs();
+
     for (let i = 0; i < total; i++) {
+      if ((i & 255) === 0) {
+        throwIfAborted(signal);
+      }
+
       const p = list[i];
       const deletedEntry = isDeletedProfile(p);
+      const utilityBotEntry = !deletedEntry && isUtilityBotUsername(p && p.usuario);
 
       if (!deletedEntry && p.usuario) {
-        allProfiles.push(p);
-        userProfileMap.set(p.usuario.toLowerCase(), p);
+        nextProfiles.push(p);
+        nextUserProfileMap.set(p.usuario.toLowerCase(), p);
       }
 
-      if (p.metricas && Array.isArray(p.metricas.subreddits_activos)) {
-        p.metricas.subreddits_activos.forEach(s => availableSubreddits.add(s));
+      if (p && p.metricas && Array.isArray(p.metricas.subreddits_activos)) {
+        p.metricas.subreddits_activos.forEach(s => nextSubreddits.add(s));
       }
 
-      if (Array.isArray(p.timeline)) {
+      if (p && Array.isArray(p.timeline)) {
         const displayAuthor = deletedEntry ? '[deleted]' : p.usuario;
         p.timeline.forEach(it => {
+          if (it && (it.tipo === 'post' || it.tipo === 'comentario')) {
+            const itemTs = Number(it.created_utc);
+            if (Number.isFinite(itemTs) && itemTs > 0) {
+              if (itemTs < minCreatedUtc) minCreatedUtc = itemTs;
+              if (itemTs > maxCreatedUtc) maxCreatedUtc = itemTs;
+            }
+          }
           if (it.tipo === 'post') {
             it._author = displayAuthor;
+            if (it.subreddit) nextSubreddits.add(it.subreddit);
             const pid = it.id || it.post_id;
-            if (pid && !postById.has(pid)) {
-              postById.set(pid, it);
+            if (pid && !nextPostById.has(pid)) {
+              nextPostById.set(pid, it);
+              if (!utilityBotEntry) {
+                const slot = utcToArtActivitySlot(it.created_utc);
+                if (slot >= 0) {
+                  const subKey = it.subreddit || 'otros';
+                  const rec = getOrCreateSubActivityBucket(subKey);
+                  rec.posts[slot]++;
+                  rec.totalPosts++;
+                  const dateKey = utcToArtIsoDate(it.created_utc);
+                  recordNaturalDateActivity(subKey, dateKey, true);
+                }
+              }
             }
           } else if (it.tipo === 'comentario') {
             it.author = displayAuthor;
+            if (it.subreddit) nextSubreddits.add(it.subreddit);
             let pid = it.post_id;
             if (!pid && it.parent_id && it.parent_id.startsWith('t3_')) {
               pid = it.parent_id.slice(3);
             }
             if (pid) {
-              let bucket = commentsByPostId.get(pid);
+              let bucket = nextCommentsByPostId.get(pid);
               if (!bucket) {
                 bucket = [];
-                commentsByPostId.set(pid, bucket);
+                nextCommentsByPostId.set(pid, bucket);
               }
               bucket.push(it);
+              if (!utilityBotEntry) {
+                const slot = utcToArtActivitySlot(it.created_utc);
+                if (slot >= 0) {
+                  const dateKey = utcToArtIsoDate(it.created_utc);
+                  if (it.subreddit) {
+                    const rec = getOrCreateSubActivityBucket(it.subreddit);
+                    rec.comments[slot]++;
+                    rec.totalComments++;
+                    recordNaturalDateActivity(it.subreddit, dateKey, false);
+                  } else {
+                    deferredActivityComments.push({ pid, slot, dateKey });
+                  }
+                }
+              }
             }
           }
         });
       }
 
-      if (i > 0 && i % CHUNK_SIZE === 0) {
+      if (i > 0 && (i % CHUNK_SIZE === 0 || ((i & 255) === 0 && (nowMs() - lastIndexYieldMs) >= 45))) {
+        throwIfAborted(signal);
         const indexPct = 85 + Math.round((i / total) * 12);
         await LoadingModal.update(
           `Indexando perfiles y comentarios: ${i.toLocaleString()} / ${total.toLocaleString()} registros...`,
           indexPct
         );
+        lastIndexYieldMs = nowMs();
+        throwIfAborted(signal);
+      }
+    }
+
+    throwIfAborted(signal);
+
+    // Resolver comentarios sin campo subreddit propio heredándolo de su post padre
+    for (let k = 0; k < deferredActivityComments.length; k++) {
+      if ((k & 4095) === 0) throwIfAborted(signal);
+      const dc = deferredActivityComments[k];
+      const parentPost = nextPostById.get(dc.pid);
+      const resolvedSub = (parentPost && parentPost.subreddit) ? parentPost.subreddit : 'otros';
+      if (resolvedSub && resolvedSub !== 'otros') nextSubreddits.add(resolvedSub);
+      const rec = getOrCreateSubActivityBucket(resolvedSub);
+      rec.comments[dc.slot]++;
+      rec.totalComments++;
+      recordNaturalDateActivity(resolvedSub, dc.dateKey, false);
+    }
+
+    if (minCreatedUtc <= maxCreatedUtc && Number.isFinite(minCreatedUtc) && Number.isFinite(maxCreatedUtc)) {
+      const minParts = formatArtDateParts(minCreatedUtc);
+      const maxParts = formatArtDateParts(maxCreatedUtc);
+      if (minParts && maxParts) {
+        nextDatasetDateRange = {
+          minTs: Math.floor(minCreatedUtc),
+          maxTs: Math.floor(maxCreatedUtc),
+          minIsoArt: minParts.isoDate,
+          maxIsoArt: maxParts.isoDate,
+          minDisplayArt: minParts.displayDate,
+          maxDisplayArt: maxParts.displayDate,
+          minDateTimeArt: minParts.displayDateTime,
+          maxDateTimeArt: maxParts.displayDateTime
+        };
+      }
+    }
+
+    await LoadingModal.update('Preparando filtros y feed inicial...', 98);
+    throwIfAborted(signal);
+
+    // Commit atómico al estado global una vez finalizada la indexación sin cancelaciones
+    allProfiles = nextProfiles;
+    availableSubreddits.clear();
+    nextSubreddits.forEach(s => availableSubreddits.add(s));
+    userProfileMap.clear();
+    nextUserProfileMap.forEach((v, k) => userProfileMap.set(k, v));
+    commentsByPostId.clear();
+    nextCommentsByPostId.forEach((v, k) => commentsByPostId.set(k, v));
+    postById.clear();
+    nextPostById.forEach((v, k) => postById.set(k, v));
+    activityBySub.clear();
+    nextActivityBySub.forEach((v, k) => activityBySub.set(k, v));
+    dailyActivityBySub.clear();
+    nextDailyActivityBySub.forEach((v, k) => dailyActivityBySub.set(k, v));
+    dailyActivityTotals = nextDailyActivityTotals;
+    datasetDateRange = nextDatasetDateRange;
+
+    // Si habían quedado fechas seleccionadas fuera del rango del nuevo JSON cargado, limpiarlas
+    if (feedDateFrom && feedDateFrom.value && datasetDateRange.minIsoArt) {
+      if (feedDateFrom.value < datasetDateRange.minIsoArt || feedDateFrom.value > datasetDateRange.maxIsoArt) {
+        feedDateFrom.value = '';
+      }
+    }
+    if (feedDateTo && feedDateTo.value && datasetDateRange.minIsoArt) {
+      if (feedDateTo.value < datasetDateRange.minIsoArt || feedDateTo.value > datasetDateRange.maxIsoArt) {
+        feedDateTo.value = '';
       }
     }
 
     statusText.textContent = `${sourceName} · ${allProfiles.length.toLocaleString()} perfiles indexados · ${commentsByPostId.size.toLocaleString()} hilos con comentarios`;
-    if (meta) {
-      statusMeta.textContent = `Posts: ${(meta.posts_totales_indexados || 0).toLocaleString()} · Comentarios: ${(meta.comentarios_totales_indexados || 0).toLocaleString()}`;
-    }
-
-    await LoadingModal.update('Preparando filtros y feed inicial...', 98);
+    statusMeta.textContent = meta
+      ? `Posts: ${(meta.posts_totales_indexados || 0).toLocaleString()} · Comentarios: ${(meta.comentarios_totales_indexados || 0).toLocaleString()}`
+      : '';
 
     buildSubCheckboxes();
-    populateRankingSubFilter();
 
     if (clearMemoryBtn) clearMemoryBtn.disabled = false;
 
-    if (window.RedditGraphController) {
-      window.RedditGraphController.onDataReloaded();
+    if (window.RedditActivityController && typeof window.RedditActivityController.onDataReloaded === 'function') {
+      window.RedditActivityController.onDataReloaded();
     }
 
     // Desbloquear el configurador de Armar Feed para que el usuario elija filtros antes de generar el Feed
     setFeedBuilderDataState(true, sourceName, meta);
     openFeedBuilderDialog();
+    return true;
   }
 
   function clearMemory() {
@@ -558,6 +982,10 @@
     userProfileMap.clear();
     commentsByPostId.clear();
     postById.clear();
+    activityBySub.clear();
+    dailyActivityBySub.clear();
+    dailyActivityTotals = createEmptyDailyActivityBucket('all');
+    datasetDateRange = createEmptyDatasetDateRange();
     feedItems = [];
     feedPage = 0;
     selectedProfile = null;
@@ -596,16 +1024,12 @@
     if (feedToolbar) feedToolbar.classList.add('hidden');
     hideFeedScrollDatePill();
 
-    if (rankingSubFilter) rankingSubFilter.innerHTML = '<option value="all">Todos los subreddits</option>';
-    if (rankingList) rankingList.innerHTML = '<div class="empty-state">Cargá un archivo <code>perfiles_usuarios.json</code> para ver el ranking.</div>';
-    if (rankingCount) rankingCount.textContent = '0 usuarios';
-
     timelineFeed.innerHTML = '';
     timelineCount.textContent = '0 ítems';
 
-    // 5. Limpiar estado del módulo de Grafos
-    if (window.RedditGraphController && typeof window.RedditGraphController.onMemoryCleared === 'function') {
-      window.RedditGraphController.onMemoryCleared();
+    // 5. Limpiar estado del módulo de Actividad
+    if (window.RedditActivityController && typeof window.RedditActivityController.onMemoryCleared === 'function') {
+      window.RedditActivityController.onMemoryCleared();
     }
 
     if (clearMemoryBtn) clearMemoryBtn.disabled = true;
@@ -627,6 +1051,7 @@
     filesMenuBtn.addEventListener('click', e => {
       e.stopPropagation();
       closeVisualMenu();
+      closeActivityMenu();
       const willOpen = filesMenuDropdown.classList.contains('hidden');
       filesMenuDropdown.classList.toggle('hidden', !willOpen);
       filesMenuBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
@@ -653,24 +1078,156 @@
     });
   }
 
+  const STREAMING_THRESHOLD_BYTES = 32 * 1024 * 1024;
+
+  function readFileTextAbortable(file, signal, totalBytes, totalMB) {
+    throwIfAborted(signal);
+
+    if (typeof FileReader === 'function' && typeof Blob === 'function' && file instanceof Blob) {
+      return new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        let settled = false;
+        let lastProgMs = 0;
+
+        const cleanup = () => {
+          if (signal && typeof signal.removeEventListener === 'function') {
+            signal.removeEventListener('abort', onAbort);
+          }
+        };
+
+        const finishReject = (err) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(err);
+        };
+
+        const onAbort = () => {
+          try { fr.abort(); } catch (_) {}
+          finishReject(createFileLoadAbortError());
+        };
+
+        if (signal) {
+          if (signal.aborted) {
+            onAbort();
+            return;
+          }
+          if (typeof signal.addEventListener === 'function') {
+            signal.addEventListener('abort', onAbort);
+          }
+        }
+
+        fr.onprogress = e => {
+          if (settled || !e || !e.lengthComputable || totalBytes <= 0) return;
+          const now = nowMs();
+          if (now - lastProgMs < 60) return;
+          lastProgMs = now;
+          const pct = 5 + Math.round((e.loaded / totalBytes) * 50);
+          const readMB = (e.loaded / (1024 * 1024)).toFixed(1);
+          const msg = `Leyendo ${file.name}: ${readMB} MB / ${totalMB} MB...`;
+          statusText.textContent = msg;
+          LoadingModal.update(msg, pct);
+        };
+
+        fr.onabort = () => finishReject(createFileLoadAbortError());
+        fr.onerror = () => finishReject(fr.error || new Error('No se pudo leer el archivo seleccionado.'));
+        fr.onload = () => {
+          if (settled) return;
+          if (signal && signal.aborted) {
+            finishReject(createFileLoadAbortError());
+            return;
+          }
+          settled = true;
+          cleanup();
+          resolve(String(fr.result || ''));
+        };
+
+        fr.readAsText(file);
+      });
+    }
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        if (signal && typeof signal.removeEventListener === 'function') {
+          signal.removeEventListener('abort', onAbort);
+        }
+      };
+      const onAbort = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(createFileLoadAbortError());
+      };
+      if (signal) {
+        if (signal.aborted) {
+          onAbort();
+          return;
+        }
+        if (typeof signal.addEventListener === 'function') {
+          signal.addEventListener('abort', onAbort);
+        }
+      }
+      Promise.resolve()
+        .then(() => file.text())
+        .then(txt => {
+          if (settled) return;
+          if (signal && signal.aborted) {
+            onAbort();
+            return;
+          }
+          settled = true;
+          cleanup();
+          resolve(txt);
+        })
+        .catch(err => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(err);
+        });
+    });
+  }
+
   /**
-   * Lector JSON por Streaming para archivos grandes (> 150 MB hasta varios GB).
+   * Lector JSON por Streaming para archivos grandes (>= 32 MB hasta varios GB) con soporte de cancelación.
    * Evita el límite de V8 de 512 MB para un string único, por el cual FileReader.readAsText()
    * devolvía "" y causaba "SyntaxError: Unexpected end of JSON input".
    */
-  async function parseLargeJsonFile(file) {
-    const totalBytes = file.size;
+  async function parseLargeJsonFile(file, signal = null) {
+    throwIfAborted(signal);
+    const totalBytes = file.size || 0;
     const totalMB = (totalBytes / (1024 * 1024)).toFixed(1);
 
-    if (totalBytes < 150 * 1024 * 1024) {
+    if (totalBytes < STREAMING_THRESHOLD_BYTES || typeof file.stream !== 'function') {
       statusText.textContent = `Leyendo ${file.name} (${totalMB} MB)...`;
       await LoadingModal.update(`Leyendo ${file.name} (${totalMB} MB)...`, 25);
-      const text = await file.text();
+      throwIfAborted(signal);
+      const text = await readFileTextAbortable(file, signal, totalBytes, totalMB);
+      throwIfAborted(signal);
       await LoadingModal.update(`Parseando estructura JSON (${totalMB} MB)...`, 65);
-      return JSON.parse(text);
+      throwIfAborted(signal);
+      const parsed = JSON.parse(text);
+      throwIfAborted(signal);
+      return parsed;
     }
 
-    const reader = file.stream().pipeThrough(new TextDecoderStream()).getReader();
+    const useTextDecoderStream = typeof TextDecoderStream === 'function';
+    const reader = useTextDecoderStream
+      ? file.stream().pipeThrough(new TextDecoderStream()).getReader()
+      : file.stream().getReader();
+    const fallbackDecoder = (!useTextDecoderStream && typeof TextDecoder === 'function')
+      ? new TextDecoder('utf-8')
+      : null;
+
+    const onAbort = () => {
+      try {
+        Promise.resolve(reader.cancel()).catch(() => {});
+      } catch (_) {}
+    };
+    if (signal && typeof signal.addEventListener === 'function') {
+      signal.addEventListener('abort', onAbort);
+    }
 
     let bytesApprox = 0;
     let inString = false;
@@ -685,120 +1242,194 @@
     let meta = null;
     const perfiles = [];
     let nextUiUpdate = 12 * 1024 * 1024;
+    let lastYieldMs = nowMs();
 
-    while (true) {
-      const { done, value: chunk } = await reader.read();
-      if (done) break;
+    try {
+      while (true) {
+        throwIfAborted(signal);
+        const { done, value: rawChunk } = await reader.read();
+        throwIfAborted(signal);
+        if (done) break;
 
-      bytesApprox += chunk.length;
-      if (bytesApprox >= nextUiUpdate) {
-        const readMB = Math.min(totalBytes, bytesApprox) / (1024 * 1024);
-        const rawPct = Math.min(99, (bytesApprox / totalBytes) * 100);
-        const modalPct = Math.min(84, Math.round(rawPct * 0.84));
-        const msg = `Leyendo en streaming: ${readMB.toFixed(0)} MB / ${totalMB} MB · ${perfiles.length.toLocaleString()} perfiles leídos...`;
-        statusText.textContent = msg;
-        await LoadingModal.update(msg, modalPct);
-        nextUiUpdate += 12 * 1024 * 1024;
+        const chunk = typeof rawChunk === 'string'
+          ? rawChunk
+          : (fallbackDecoder ? fallbackDecoder.decode(rawChunk, { stream: true }) : String(rawChunk || ''));
+
+        bytesApprox += (typeof rawChunk === 'string' ? chunk.length : (rawChunk.byteLength || chunk.length));
+        const now = nowMs();
+        if (bytesApprox >= nextUiUpdate || (now - lastYieldMs) >= 45) {
+          const readMB = Math.min(totalBytes, bytesApprox) / (1024 * 1024);
+          const rawPct = totalBytes > 0 ? Math.min(99, (bytesApprox / totalBytes) * 100) : 50;
+          const modalPct = Math.min(84, Math.round(rawPct * 0.84));
+          const msg = `Leyendo en streaming: ${readMB.toFixed(0)} MB / ${totalMB} MB · ${perfiles.length.toLocaleString()} perfiles leídos...`;
+          statusText.textContent = msg;
+          await LoadingModal.update(msg, modalPct);
+          lastYieldMs = nowMs();
+          if (bytesApprox >= nextUiUpdate) {
+            nextUiUpdate = bytesApprox + 12 * 1024 * 1024;
+          }
+          throwIfAborted(signal);
+        }
+
+        let sliceStart = capturing ? 0 : -1;
+
+        for (let i = 0; i < chunk.length; i++) {
+          if ((i & 65535) === 0 && i > 0 && signal && signal.aborted) {
+            throw createFileLoadAbortError();
+          }
+
+          const ch = chunk[i];
+
+          if (escapeNext) {
+            escapeNext = false;
+            continue;
+          }
+
+          if (inString) {
+            if (ch === '\\') {
+              escapeNext = true;
+            } else if (ch === '"') {
+              inString = false;
+            }
+            continue;
+          }
+
+          if (ch === '"') {
+            inString = true;
+          } else if (ch === '{' || ch === '[') {
+            stack.push(ch);
+
+            if (!capturing && ch === '{') {
+              const d = stack.length;
+              if (d === 2 && stack[0] === '{' && stack[1] === '{') {
+                capturing = true;
+                captureTarget = 'metadata';
+                captureDepth = 2;
+                objChunks = [];
+                sliceStart = i;
+              } else if (d === 3 && stack[0] === '{' && stack[1] === '[' && stack[2] === '{') {
+                capturing = true;
+                captureTarget = 'item';
+                captureDepth = 3;
+                objChunks = [];
+                sliceStart = i;
+              } else if (d === 2 && stack[0] === '[' && stack[1] === '{') {
+                capturing = true;
+                captureTarget = 'item';
+                captureDepth = 2;
+                objChunks = [];
+                sliceStart = i;
+              }
+            }
+          } else if (ch === '}' || ch === ']') {
+            if (capturing && ch === '}' && stack.length === captureDepth) {
+              objChunks.push(chunk.slice(sliceStart, i + 1));
+              const fullStr = objChunks.join('');
+              const parsed = JSON.parse(fullStr);
+              if (captureTarget === 'metadata') {
+                meta = parsed;
+              } else {
+                perfiles.push(parsed);
+              }
+              capturing = false;
+              captureTarget = '';
+              captureDepth = -1;
+              objChunks = [];
+              sliceStart = -1;
+            }
+            stack.pop();
+          }
+        }
+
+        if (capturing && sliceStart !== -1) {
+          objChunks.push(chunk.slice(sliceStart));
+        }
       }
 
-      let sliceStart = capturing ? 0 : -1;
-
-      for (let i = 0; i < chunk.length; i++) {
-        const ch = chunk[i];
-
-        if (escapeNext) {
-          escapeNext = false;
-          continue;
-        }
-
-        if (inString) {
-          if (ch === '\\') {
-            escapeNext = true;
-          } else if (ch === '"') {
-            inString = false;
-          }
-          continue;
-        }
-
-        if (ch === '"') {
-          inString = true;
-        } else if (ch === '{' || ch === '[') {
-          stack.push(ch);
-
-          if (!capturing && ch === '{') {
-            const d = stack.length;
-            if (d === 2 && stack[0] === '{' && stack[1] === '{') {
-              capturing = true;
-              captureTarget = 'metadata';
-              captureDepth = 2;
-              objChunks = [];
-              sliceStart = i;
-            } else if (d === 3 && stack[0] === '{' && stack[1] === '[' && stack[2] === '{') {
-              capturing = true;
-              captureTarget = 'item';
-              captureDepth = 3;
-              objChunks = [];
-              sliceStart = i;
-            } else if (d === 2 && stack[0] === '[' && stack[1] === '{') {
-              capturing = true;
-              captureTarget = 'item';
-              captureDepth = 2;
-              objChunks = [];
-              sliceStart = i;
-            }
-          }
-        } else if (ch === '}' || ch === ']') {
-          if (capturing && ch === '}' && stack.length === captureDepth) {
-            objChunks.push(chunk.slice(sliceStart, i + 1));
-            const fullStr = objChunks.join('');
-            const parsed = JSON.parse(fullStr);
-            if (captureTarget === 'metadata') {
-              meta = parsed;
-            } else {
-              perfiles.push(parsed);
-            }
-            capturing = false;
-            captureTarget = '';
-            captureDepth = -1;
-            objChunks = [];
-            sliceStart = -1;
-          }
-          stack.pop();
-        }
+      throwIfAborted(signal);
+      if (capturing || stack.length > 0 || inString) {
+        throw new Error(`El archivo JSON parece estar incompleto o truncado al final (bloques abiertos: ${stack.length}). Ejecutá "node validar_json.js" para verificarlo.`);
       }
 
-      if (capturing && sliceStart !== -1) {
-        objChunks.push(chunk.slice(sliceStart));
+      return meta ? { metadata: meta, perfiles } : perfiles;
+    } catch (err) {
+      perfiles.length = 0;
+      objChunks.length = 0;
+      if ((signal && signal.aborted) || isAbortError(err)) {
+        try { await reader.cancel(); } catch (_) {}
+        throw createFileLoadAbortError();
+      }
+      throw err;
+    } finally {
+      if (signal && typeof signal.removeEventListener === 'function') {
+        signal.removeEventListener('abort', onAbort);
       }
     }
-
-    if (capturing || stack.length > 0 || inString) {
-      throw new Error(`El archivo JSON parece estar incompleto o truncado al final (bloques abiertos: ${stack.length}). Ejecutá "node validar_json.js" para verificarlo.`);
-    }
-
-    return meta ? { metadata: meta, perfiles } : perfiles;
   }
 
-  fileInput.addEventListener('change', async e => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
+  async function handleFileSelection(file) {
+    if (!file) return false;
+    if (activeFileLoadController) {
+      activeFileLoadController.abort();
+    }
+
+    const hadLoadedData = allProfiles.length > 0 || postById.size > 0;
+    const prevStatusText = statusText ? statusText.textContent : '';
+    const prevStatusMeta = statusMeta ? statusMeta.textContent : '';
+
+    const controller = createCancelController();
+    activeFileLoadController = controller;
+
+    const sizeMB = ((file.size || 0) / (1024 * 1024)).toFixed(1);
     statusText.textContent = `Iniciando lectura de ${file.name}...`;
     await LoadingModal.show(
       '📂 Cargando archivo JSON',
       `Preparando lectura de ${file.name} (${sizeMB} MB)...`,
-      2
+      2,
+      { onCancel: () => controller.abort() }
     );
+
     try {
-      const data = await parseLargeJsonFile(file);
-      await loadData(data, file.name);
-      await LoadingModal.update('¡Carga completada!', 100);
+      const data = await parseLargeJsonFile(file, controller.signal);
+      const loadedOk = await loadData(data, file.name, { signal: controller.signal });
+      if (loadedOk) {
+        await LoadingModal.update('¡Carga completada!', 100);
+      }
       LoadingModal.hide();
+      return Boolean(loadedOk);
     } catch (err) {
       LoadingModal.hide();
+      if (isAbortError(err) || controller.signal.aborted) {
+        if (hadLoadedData) {
+          statusText.textContent = prevStatusText;
+          statusMeta.textContent = prevStatusMeta;
+        } else {
+          statusText.textContent = `Carga cancelada (${file.name}) · Esperando archivo de datos...`;
+          statusMeta.textContent = '';
+          if (feedBuilderFileStatus) feedBuilderFileStatus.textContent = 'Sin archivo cargado';
+          if (feedBuilderFileHint) {
+            feedBuilderFileHint.innerHTML = `Carga de <strong>${escapeHtml(file.name)}</strong> cancelada. Seleccioná un archivo <code>perfiles_usuarios.json</code> para desbloquear los filtros.`;
+          }
+          openFeedBuilderDialog();
+        }
+        return false;
+      }
       statusText.textContent = `Error al cargar ${file.name}`;
       alert(`Error al parsear JSON: ${err.message}`);
+      return false;
+    } finally {
+      if (activeFileLoadController === controller) {
+        activeFileLoadController = null;
+      }
+      if (fileInput) fileInput.value = '';
     }
+  }
+
+  fileInput.addEventListener('change', async e => {
+    const files = (e && e.target && e.target.files) || (fileInput && fileInput.files);
+    const file = files && files[0];
+    if (!file) return;
+    await handleFileSelection(file);
   });
 
   async function tryAutoLoad() {
@@ -809,17 +1440,35 @@
       '../test run abs/release/perfiles_usuarios.json'
     ];
     for (const url of candidates) {
+      if (activeFileLoadController) return;
+      const controller = createCancelController();
       try {
-        const res = await fetch(url);
+        const res = await fetch(url, { signal: controller.signal });
         if (res.ok) {
-          await LoadingModal.show('📂 Cargando dataset automáticamente', `Descargando ${url}...`, null);
+          activeFileLoadController = controller;
+          await LoadingModal.show(
+            '📂 Cargando dataset automáticamente',
+            `Descargando ${url}...`,
+            null,
+            { onCancel: () => controller.abort() }
+          );
           const json = await res.json();
-          await loadData(json, url);
+          throwIfAborted(controller.signal);
+          await loadData(json, url, { signal: controller.signal });
           LoadingModal.hide();
           return;
         }
-      } catch (_) {
+      } catch (err) {
         LoadingModal.hide();
+        if (isAbortError(err) || controller.signal.aborted) {
+          statusText.textContent = 'Carga automática cancelada · Esperando archivo de datos...';
+          statusMeta.textContent = '';
+          return;
+        }
+      } finally {
+        if (activeFileLoadController === controller) {
+          activeFileLoadController = null;
+        }
       }
     }
   }
@@ -835,8 +1484,9 @@
       if (itemDialog && typeof itemDialog.close === 'function') {
         try { itemDialog.close(); } catch (_) {}
       }
-      if (sectionProfile && !sectionProfile.classList.contains('hidden')) {
-        // Mantener el origen previo al saltar entre perfiles
+      if (sectionActivity && !sectionActivity.classList.contains('hidden')) previousView = 'activity';
+      else if (sectionProfile && !sectionProfile.classList.contains('hidden')) {
+        // Mantener el origen previo (feed / activity) al saltar entre perfiles
       } else previousView = 'feed';
       selectUser(profile);
     } else {
@@ -1270,10 +1920,54 @@
     } catch (_) {}
   }
 
+  function updateFeedDateRangeUI(loaded) {
+    const hasValidRange = Boolean(loaded && datasetDateRange.minTs !== null && datasetDateRange.maxTs !== null);
+    const minIso = hasValidRange ? datasetDateRange.minIsoArt : '';
+    const maxIso = hasValidRange ? datasetDateRange.maxIsoArt : '';
+
+    if (feedDateFrom) {
+      feedDateFrom.min = minIso;
+      feedDateFrom.max = maxIso;
+    }
+    if (feedDateTo) {
+      feedDateTo.min = minIso;
+      feedDateTo.max = maxIso;
+    }
+
+    if (!feedDateRangeAvailable) return;
+
+    if (!loaded) {
+      feedDateRangeAvailable.classList.remove('has-range');
+      feedDateRangeAvailable.removeAttribute('title');
+      feedDateRangeAvailable.textContent = 'Cargá un archivo JSON para detectar el período disponible.';
+      return;
+    }
+
+    if (!hasValidRange) {
+      feedDateRangeAvailable.classList.remove('has-range');
+      feedDateRangeAvailable.removeAttribute('title');
+      feedDateRangeAvailable.textContent = 'Sin fechas registradas en el archivo cargado.';
+      return;
+    }
+
+    const sameDay = datasetDateRange.minDisplayArt === datasetDateRange.maxDisplayArt;
+    feedDateRangeAvailable.classList.add('has-range');
+    feedDateRangeAvailable.setAttribute(
+      'title',
+      `Primer registro: ${datasetDateRange.minDateTimeArt} ART · Último registro: ${datasetDateRange.maxDateTimeArt} ART`
+    );
+    if (sameDay) {
+      feedDateRangeAvailable.innerHTML = `📅 Disponible en JSON: <strong>${escapeHtml(datasetDateRange.minDisplayArt)}</strong>`;
+    } else {
+      feedDateRangeAvailable.innerHTML = `📅 Disponible en JSON: <strong>${escapeHtml(datasetDateRange.minDisplayArt)}</strong> al <strong>${escapeHtml(datasetDateRange.maxDisplayArt)}</strong>`;
+    }
+  }
+
   function setFeedBuilderDataState(loaded, sourceName = '', meta = null) {
     if (feedBuilderFieldset) feedBuilderFieldset.disabled = !loaded;
     if (applyFeedBtn) applyFeedBtn.disabled = !loaded;
     if (feedBuilderFileBar) feedBuilderFileBar.classList.toggle('is-loaded', loaded);
+    updateFeedDateRangeUI(loaded);
 
     if (!loaded) {
       hasGeneratedFeedOnce = false;
@@ -1291,7 +1985,12 @@
       if (feedBuilderFileHint) {
         const postsCnt = (meta && meta.posts_totales_indexados) ? meta.posts_totales_indexados : postById.size;
         const commsCnt = (meta && meta.comentarios_totales_indexados) ? meta.comentarios_totales_indexados : commentsByPostId.size;
-        feedBuilderFileHint.textContent = `${postsCnt.toLocaleString()} publicaciones · ${allProfiles.length.toLocaleString()} perfiles · ${commsCnt.toLocaleString()} comentarios indexados.`;
+        const hasRange = datasetDateRange.minTs !== null && datasetDateRange.maxTs !== null;
+        const sameDay = hasRange && datasetDateRange.minDisplayArt === datasetDateRange.maxDisplayArt;
+        const rangeSuffix = hasRange
+          ? ` · 📅 ${sameDay ? datasetDateRange.minDisplayArt : `${datasetDateRange.minDisplayArt} – ${datasetDateRange.maxDisplayArt}`}`
+          : '';
+        feedBuilderFileHint.textContent = `${postsCnt.toLocaleString()} publicaciones · ${allProfiles.length.toLocaleString()} perfiles · ${commsCnt.toLocaleString()} comentarios indexados${rangeSuffix}.`;
       }
       if (feedBuilderUploadBtn) {
         feedBuilderUploadBtn.textContent = '📂 Cambiar JSON';
@@ -1357,6 +2056,13 @@
     if (feedBuilderCloseBtn) feedBuilderCloseBtn.classList.remove('hidden');
     showView('feed');
     generateFeed();
+    if (window.RedditActivityController && typeof window.RedditActivityController.onFeedFiltersApplied === 'function') {
+      window.RedditActivityController.onFeedFiltersApplied({
+        subreddits: new Set(activeFeedSubs),
+        dateFrom: feedDateFrom ? feedDateFrom.value : '',
+        dateTo: feedDateTo ? feedDateTo.value : ''
+      });
+    }
     closeFeedBuilderDialog();
   }
 
@@ -2173,108 +2879,7 @@
   itemDialog.addEventListener('click', e => { if (e.target === itemDialog) itemDialog.close(); });
 
   // =========================================================================
-  // 12. Ranking General
-  // =========================================================================
-  function populateRankingSubFilter() {
-    if (!rankingSubFilter) return;
-    rankingSubFilter.innerHTML = '<option value="all">Todos los subreddits</option>';
-    Array.from(availableSubreddits).sort().forEach(sub => {
-      const opt = document.createElement('option');
-      opt.value = sub;
-      opt.textContent = `r/${sub}`;
-      rankingSubFilter.appendChild(opt);
-    });
-  }
-
-  function renderRankingList() {
-    if (!rankingList || !rankingCount || !rankingSortSelect || !rankingSubFilter) return;
-    rankingList.innerHTML = '';
-
-    if (allProfiles.length === 0) {
-      rankingList.innerHTML = '<div class="empty-state">Cargá un archivo <code>perfiles_usuarios.json</code> para ver el ranking.</div>';
-      rankingCount.textContent = '0 usuarios';
-      return;
-    }
-
-    const sortVal = rankingSortSelect.value;
-    const subVal  = rankingSubFilter.value;
-
-    let list = allProfiles.filter(p => {
-      if (subVal === 'all') return true;
-      return (p.metricas && p.metricas.subreddits_activos || []).includes(subVal);
-    });
-
-    list.sort((a, b) => {
-      const mA = a.metricas || {}, mB = b.metricas || {};
-      switch (sortVal) {
-        case 'score':    return (mB.score_total || 0) - (mA.score_total || 0);
-        case 'posts':    return (mB.total_posts || 0) - (mA.total_posts || 0);
-        case 'comments': return (mB.total_comentarios || 0) - (mA.total_comentarios || 0);
-        case 'name':     return a.usuario.localeCompare(b.usuario);
-        default:         return ((mB.total_interacciones || 0) - (mA.total_interacciones || 0)) || ((mB.score_total || 0) - (mA.score_total || 0));
-      }
-    });
-
-    rankingCount.textContent = `${list.length.toLocaleString()} usuarios`;
-    const limit = Math.min(list.length, 500);
-
-    for (let i = 0; i < limit; i++) {
-      const p = list[i], m = p.metricas || {}, n = i + 1;
-      let pos = `#${n}`, posClass = '';
-      if (n === 1) { pos = '🥇'; posClass = 'pos-1'; }
-      else if (n === 2) { pos = '🥈'; posClass = 'pos-2'; }
-      else if (n === 3) { pos = '🥉'; posClass = 'pos-3'; }
-
-      const subsHtml = (m.subreddits_activos || []).slice(0, 3)
-        .map(s => `<span class="badge badge-sub">r/${escapeHtml(s)}</span>`).join('');
-
-      const row = document.createElement('div');
-      row.className = 'ranking-row';
-      row.tabIndex = 0;
-      row.innerHTML = `
-        <div class="ranking-row-left">
-          <span class="ranking-position ${posClass}">${pos}</span>
-          <div class="ranking-user-avatar">${(p.usuario[0] || 'U').toUpperCase()}</div>
-          <div class="ranking-user-info">
-            <span class="ranking-user-name">u/${escapeHtml(p.usuario)}</span>
-            <div class="ranking-user-subs">${subsHtml}</div>
-          </div>
-        </div>
-        <div class="ranking-row-right">
-          <div class="ranking-stat-box">
-            <span class="ranking-stat-val">${(m.total_interacciones || 0).toLocaleString()}</span>
-            <span class="ranking-stat-lbl">Actividades</span>
-          </div>
-          <div class="ranking-stat-box">
-            <span class="ranking-stat-val score-val">▲ ${(m.score_total || 0).toLocaleString()}</span>
-            <span class="ranking-stat-lbl">Score</span>
-          </div>
-          <div class="ranking-stat-box">
-            <span class="ranking-stat-val">📝 ${(m.total_posts || 0).toLocaleString()} · 💬 ${(m.total_comentarios || 0).toLocaleString()}</span>
-            <span class="ranking-stat-lbl">Posts / Comms</span>
-          </div>
-        </div>
-      `;
-      const go = () => { previousView = 'ranking'; selectUser(p); };
-      row.addEventListener('click', go);
-      row.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-      rankingList.appendChild(row);
-    }
-
-    if (list.length > limit) {
-      const note = document.createElement('div');
-      note.className = 'empty-state';
-      note.style.fontSize = '0.8rem';
-      note.textContent = `Mostrando los primeros ${limit} usuarios. Filtrá por subreddit para sub-rankings específicos.`;
-      rankingList.appendChild(note);
-    }
-  }
-
-  if (rankingSortSelect) rankingSortSelect.addEventListener('change', renderRankingList);
-  if (rankingSubFilter) rankingSubFilter.addEventListener('change', renderRankingList);
-
-  // =========================================================================
-  // 13. Vista de Perfil de Usuario Seleccionado (Multiple-Choice por Subreddit)
+  // 12. Vista de Perfil de Usuario Seleccionado (Multiple-Choice por Subreddit)
   // =========================================================================
   let allCurrentProfileSubs = [];
   let selectedProfileSubs = new Set();
@@ -2362,9 +2967,7 @@
       }
     }
 
-    // 3. Recalcular métricas, fechas y mapa de calor 24x7 según subreddits seleccionados
-    let activeItemsForHeatmap = selectedProfile.timeline || [];
-
+    // 3. Recalcular métricas y fechas según subreddits seleccionados
     if (isAllSelected || totalSubsCount === 0) {
       userDates.textContent = `Actividad registrada: ${m.primera_actividad_art || '?'} ➜ ${m.ultima_actividad_art || '?'}`;
       metricScore.textContent    = (m.score_total || 0).toLocaleString();
@@ -2377,7 +2980,6 @@
       const filtered = (selectedProfile.timeline || []).filter(
         it => selectedLower.has((it.subreddit || 'otros').toLowerCase())
       );
-      activeItemsForHeatmap = filtered;
 
       let scoreSum = 0;
       let postsCnt = 0;
@@ -2401,101 +3003,8 @@
       metricAvg.textContent      = `${avg} pts`;
     }
 
-    // 4. Renderizar Mapa de Calor 24h x 7 días (Hora Argentina ART UTC-3)
-    renderUserHeatmap(activeItemsForHeatmap);
-
-    // 5. Actualizar línea de tiempo
+    // 4. Actualizar línea de tiempo
     renderUserTimeline();
-  }
-
-  function renderUserHeatmap(items) {
-    if (!userHeatmapGrid || !heatmapSummary) return;
-    userHeatmapGrid.innerHTML = '';
-
-    // 7 días (Lun=0 .. Dom=6) x 24 horas (0..23)
-    const DAY_LABELS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-    const DAY_FULL   = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-    const grid = Array.from({ length: 7 }, () => new Uint32Array(24));
-    const hoursActive = new Uint8Array(24);
-
-    let totalValid = 0;
-    let nightCount = 0; // 00:00 a 05:59 ART
-    let maxVal = 0;
-    let peakDay = 0;
-    let peakHour = 0;
-
-    for (let i = 0; i < items.length; i++) {
-      const ts = items[i].created_utc;
-      if (!ts) continue;
-      // Convertir a ART (UTC-3) sin depender del timezone del sistema
-      const art = new Date((ts - 10800) * 1000);
-      const jsDay = art.getUTCDay(); // 0=Dom, 1=Lun .. 6=Sáb
-      const dayIdx = (jsDay + 6) % 7; // 0=Lun .. 6=Dom
-      const hour = art.getUTCHours();
-
-      grid[dayIdx][hour]++;
-      hoursActive[hour] = 1;
-      totalValid++;
-      if (hour < 6) nightCount++;
-
-      if (grid[dayIdx][hour] > maxVal) {
-        maxVal = grid[dayIdx][hour];
-        peakDay = dayIdx;
-        peakHour = hour;
-      }
-    }
-
-    if (totalValid === 0) {
-      heatmapSummary.textContent = 'Sin marcas de tiempo disponibles para este filtro.';
-      return;
-    }
-
-    let activeHoursCount = 0;
-    for (let h = 0; h < 24; h++) activeHoursCount += hoursActive[h];
-    const nightPct = Math.round((nightCount / totalValid) * 100);
-    const peakHourStr = String(peakHour).padStart(2, '0');
-
-    heatmapSummary.innerHTML = `Pico: <strong>${DAY_LABELS[peakDay]} ${peakHourStr}:00h</strong> (${maxVal.toLocaleString()} acts) · Madrugada (00–06h): <strong>${nightPct}%</strong> · Cobertura: <strong>${activeHoursCount}/24h</strong>`;
-
-    const gridEl = document.createElement('div');
-    gridEl.className = 'heatmap-grid';
-
-    // Fila de cabecera con horas (00..23)
-    const corner = document.createElement('div');
-    gridEl.appendChild(corner);
-    for (let h = 0; h < 24; h++) {
-      const hLbl = document.createElement('div');
-      hLbl.className = 'hm-hour-label';
-      hLbl.textContent = h % 2 === 0 ? String(h).padStart(2, '0') : '';
-      gridEl.appendChild(hLbl);
-    }
-
-    // 7 filas de días
-    for (let d = 0; d < 7; d++) {
-      const dLbl = document.createElement('div');
-      dLbl.className = 'hm-day-label';
-      dLbl.textContent = DAY_LABELS[d];
-      gridEl.appendChild(dLbl);
-
-      for (let h = 0; h < 24; h++) {
-        const val = grid[d][h];
-        let lvl = 0;
-        if (val > 0) {
-          const ratio = val / maxVal;
-          if (ratio >= 0.75) lvl = 4;
-          else if (ratio >= 0.45) lvl = 3;
-          else if (ratio >= 0.2) lvl = 2;
-          else lvl = 1;
-        }
-        const cell = document.createElement('div');
-        cell.className = `hm-cell hm-lvl-${lvl}`;
-        const hStr = String(h).padStart(2, '0');
-        cell.title = `${DAY_FULL[d]} ${hStr}:00–${hStr}:59 ART: ${val.toLocaleString()} actividad${val === 1 ? '' : 'es'}`;
-        gridEl.appendChild(cell);
-      }
-    }
-
-    userHeatmapGrid.appendChild(gridEl);
   }
 
   function selectUser(profile) {
@@ -2711,6 +3220,7 @@
   }
 
   function resolveContextualFaqSection() {
+    if (currentView === 'activity') return 'activity';
     if (currentView === 'profile') return 'profile';
     return 'feed';
   }
@@ -2719,6 +3229,7 @@
     headerHelpBtn.addEventListener('click', () => {
       closeFilesMenu();
       closeVisualMenu();
+      closeActivityMenu();
       const targetSection = resolveContextualFaqSection();
       if (window.RedditFaqController && typeof window.RedditFaqController.openFaq === 'function') {
         window.RedditFaqController.openFaq(targetSection);
@@ -2727,7 +3238,7 @@
   }
 
   // =========================================================================
-  // 15. API interna e Inicio
+  // 14. API interna para módulos complementarios (activity.js / faq.js) e Inicio
   // =========================================================================
   window.RedditFeedViewerAPI = {
     getData: () => ({
@@ -2735,7 +3246,18 @@
       availableSubreddits,
       userProfileMap,
       postById,
-      commentsByPostId
+      commentsByPostId,
+      activityBySub,
+      dailyActivityBySub,
+      dailyActivityByDate: dailyActivityTotals.dates,
+      dailyActivityTotals,
+      datasetDateRange: { ...datasetDateRange }
+    }),
+    getFeedFilterState: () => ({
+      hasGeneratedFeedOnce,
+      subreddits: new Set(activeFeedSubs),
+      dateFrom: feedDateFrom ? feedDateFrom.value : '',
+      dateTo: feedDateTo ? feedDateTo.value : ''
     }),
     getCurrentView: () => currentView,
     resolveContextualFaqSection,
@@ -2743,6 +3265,8 @@
     openPostDetail,
     hydrateLiteComments,
     isStrictOffline: () => strictOfflineMode,
+    isFileLoading: () => Boolean(activeFileLoadController),
+    cancelActiveFileLoad: () => LoadingModal.requestCancel(),
     openFaq: (sectionId = 'scraping') => {
       if (window.RedditFaqController && typeof window.RedditFaqController.openFaq === 'function') {
         window.RedditFaqController.openFaq(sectionId);
@@ -2752,6 +3276,10 @@
 
   initTheme();
   initOfflineMode();
+  closeFilesMenu();
+  closeVisualMenu();
+  closeActivityMenu();
+  syncActivityMenuUI('daily');
   showView('feed');
   setFeedBuilderDataState(false);
   openFeedBuilderDialog();

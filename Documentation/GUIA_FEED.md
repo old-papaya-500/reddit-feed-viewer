@@ -10,12 +10,13 @@ La barra superior permanece visible en todas las secciones del visor y concentra
 
 | Control | Función principal | Detalles clave |
 |---|---|---|
-| **`📁 Archivos ▾`** | Gestión en memoria del dataset (`📂 Cargar JSON` y `🗑️ Vaciar memoria`). | Usa lectura **streaming** (`TextDecoderStream`) capaz de indexar archivos `perfiles_usuarios.json` de cientos de MB sin congelar el navegador. `Vaciar memoria` limpia todos los índices, vistas y cachés de la sesión. |
+| **`🗂️ Feed` / `🕒 Actividad ▾`** | Pestañas principales de navegación. | Alterna entre el listado principal de publicaciones (**Feed**) y el análisis temporal por subreddit (**`🕒 Vista diaria`** 7×24h o **`📅 Vista por calendario`** mensual/anual). |
+| **`📁 Archivos ▾`** | Gestión en memoria del dataset (`📂 Cargar JSON` y `🗑️ Vaciar memoria`). | Usa lectura **streaming** (`TextDecoderStream`) apta para archivos `perfiles_usuarios.json` de cientos de MB, con botón **`✕ Cancelar carga`** (`Esc`) en tiempo real. `Vaciar memoria` limpia todos los índices, vistas y cachés de la sesión. |
 | **`🔍 Buscar post o usuario...` (Omnibox)** | Buscador dual de **títulos de publicaciones** y **perfiles de usuario**. | • **Texto libre + `Enter`:** filtra el Feed por palabras en el título.<br>• **Prefijo `u/` (ej. `u/alice`):** busca exclusivamente usuarios y salta a su perfil.<br>• **Con el campo vacío:** despliega los **últimos 5 buscados recientemente** (guardados en `localStorage`) con opción **`Borrar historial`**. |
 | **`⚙️ Armar Feed`** | Reabre el configurador amplio en 2 pasos (`#feedBuilderDialog`). | Permite cambiar el archivo JSON, elegir qué comunidades (`r/...`) incluir, acotar un rango de fechas y definir el orden inicial. |
 | **`🌐 Offline: OFF` / `📴 Offline: ON`** | Interruptor de **Modo Offline Estricto** (persiste entre sesiones). | En **`ON`**, bloquea cualquier conexión externa a Internet: no descarga imágenes/videos remotos ni consulta la API de Arctic Shift para enriquecer posts o hidratar comentarios `--lite`. Ideal para consultas aisladas. |
 | **`🎨 Apariencia ▾`** | Selector de **Tema** (`Claro` / `Oscuro`) y **Estilo visual**. | Incluye 4 presets tipográficos y cromáticos instantáneos: **`🎨 Original`** (Reddit clásico), **`📰 Editorial`** (periodismo de datos), **`💻 OSINT`** (terminal técnica) y **`❄️ Nordic`** (minimalista). |
-| **`❓ Ayuda`** | Abre el modal de ayuda contextual (`#faqDialog`). | Detecta automáticamente la vista activa (`Feed` o `Perfil de Usuario`) y muestra su guía resumida con acordeones y comandos copiables. |
+| **`❓ Ayuda`** | Abre el modal de ayuda contextual (`#faqDialog`). | Detecta automáticamente la vista activa (`Feed`, `Actividad` o `Perfil de Usuario`) y muestra su guía resumida con acordeones y comandos copiables. |
 
 > **Auto-descubrimiento inicial:** al abrir `viewer/index.html` sobre un servidor local, el visor intenta detectar automáticamente si existe un `perfiles_usuarios.json` en la misma carpeta o en el directorio raíz; si no lo encuentra (o al abrirse vía `file://`), espera la selección manual en **Paso 1**.
 
@@ -27,11 +28,12 @@ Al iniciar el visor sin datos en memoria se abre automáticamente el modal **`�
 
 1. **Paso 1 — Carga del archivo JSON (siempre habilitado):**
    - Hacé clic en **`📂 Cargar JSON`** y seleccioná el archivo `perfiles_usuarios.json` generado por `consolidar_perfiles.js`.
+   - Mientras el archivo se lee en streaming o se indexa en bloques cooperativos, el modal de progreso ofrece **`✕ Cancelar carga`** (o tecla **`Esc`**) para abortar la operación al instante. Si ya tenías un dataset cargado en memoria y cancelás el reemplazo, el estado previo se conserva intacto.
    - Si todavía no generaste el dataset, el botón **`❓ Cómo generar el JSON`** abre el instructivo paso a paso de la suite de scrapeo con comandos listos para copiar.
-   - Una vez indexado el archivo, la barra pasa a verde mostrando el total de **publicaciones**, **perfiles identificados** y **comentarios indexados**, y el botón cambia a **`📂 Cambiar JSON`**.
+   - Una vez indexado el archivo, la barra pasa a verde mostrando el total de **publicaciones**, **perfiles identificados**, **comentarios indexados** y el **período temporal cubierto**, y el botón cambia a **`📂 Cambiar JSON`**.
 2. **Paso 2 — Personalización previa (se desbloquea al cargar el JSON):**
    - **Comunidades:** lista de casillas con todas las comunidades detectadas (`r/...`) y la cantidad de publicaciones en cada una. Incluye accesos rápidos **`Todas`** y **`Ninguna`**.
-   - **Rango de fechas (ART, UTC-3):** campos **`Desde`** (`00:00:00 ART`) y **`Hasta`** (`23:59:59 ART`) para acotar una ventana temporal exacta, más **`✕ Limpiar fechas`**.
+   - **Rango de fechas (ART, UTC-3):** muestra automáticamente la etiqueta **`📅 Disponible en JSON: DD/MM/AAAA al DD/MM/AAAA`** (calculada sobre el primer y último post o comentario en Hora Argentina) y configura los límites `min`/`max` en los selectores **`Desde`** (`00:00:00 ART`) y **`Hasta`** (`23:59:59 ART`), más **`✕ Limpiar fechas`**.
    - **Ordenar por:** define el criterio inicial (`▼ Más recientes primero`, `▲ Más antiguos primero` o `🔥 Mayor score`).
 3. **Generación:** al presionar **`▶ Generar Feed`**, se cierra el modal y se renderiza la vista principal centrada. *(Nota: antes de generar el primer Feed, `Esc` y el clic fuera están bloqueados para guiar el flujo inicial; luego quedan habilitados).*
 

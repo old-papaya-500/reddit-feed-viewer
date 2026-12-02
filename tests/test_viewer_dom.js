@@ -7,19 +7,16 @@ const vm = require('vm');
 const VIEWER_DIR = path.resolve(__dirname, '..', 'viewer');
 const MINI_PERFILES = path.join(__dirname, 'fixtures', 'mini_perfiles.json');
 
-// Elementos opcionales/deshabilitados en la edición pública que app.js consulta con guardas defensivas
+// Elementos legacy opcionales que app.js consulta con guardas defensivas
 const OPTIONAL_DYNAMIC_IDS = new Set([
-  'feedTitleSearch', 'clearTitleSearchBtn',
-  'tabRanking', 'sectionRanking', 'tabGraph', 'sectionGraph', 'profileOpenGraphBtn',
-  'rankingSortSelect', 'rankingSubFilter', 'rankingList', 'rankingCount',
-  'userHeatmapGrid', 'heatmapSummary'
+  'feedTitleSearch', 'clearTitleSearchBtn'
 ]);
 
-test('Auditoría estática DOM: todos los getElementById requeridos de app.js y faq.js existen en index.html', () => {
+test('Auditoría estática DOM: todos los getElementById requeridos de app.js, faq.js y activity.js existen en index.html', () => {
   const html = fs.readFileSync(path.join(VIEWER_DIR, 'index.html'), 'utf-8');
   const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
 
-  for (const scriptName of ['app.js', 'faq.js']) {
+  for (const scriptName of ['app.js', 'faq.js', 'activity.js']) {
     const code = fs.readFileSync(path.join(VIEWER_DIR, scriptName), 'utf-8');
     const refs = [...code.matchAll(/getElementById\(\s*['"]([^'"]+)['"]\s*\)/g)].map(m => m[1]);
     const missing = [...new Set(refs)].filter(id => !htmlIds.has(id) && !OPTIONAL_DYNAMIC_IDS.has(id));
@@ -58,6 +55,8 @@ function createMockDom(html) {
       id,
       type: '',
       value: '',
+      min: '',
+      max: '',
       checked: false,
       disabled: false,
       open: false,
@@ -101,9 +100,10 @@ function createMockDom(html) {
         while (stack.length) {
           const cur = stack.shift();
           if (!cur) continue;
+          const hasSubChk = cur.classList.contains('sub-chk') || String(cur.className).split(/\s+/).includes('sub-chk');
           if (sel === 'input[type="checkbox"]' && cur.type === 'checkbox') res.push(cur);
-          else if (sel === '.sub-chk:checked' && cur.classList.contains('sub-chk') && cur.checked) res.push(cur);
-          else if (sel === '.sub-chk' && cur.classList.contains('sub-chk')) res.push(cur);
+          else if (sel === '.sub-chk:checked' && hasSubChk && cur.checked) res.push(cur);
+          else if (sel === '.sub-chk' && hasSubChk) res.push(cur);
           else if (sel === 'details.faq-item' && cur.tagName === 'DETAILS' && (cur.classList.contains('faq-item') || cur.className === 'faq-item')) res.push(cur);
           if (cur.children) stack.push(...cur.children);
         }
@@ -184,7 +184,7 @@ test('Flujo funcional completo de app.js: Carga JSON -> Armar Feed -> Omnibox ->
     fetch: async () => ({ ok: false }),
     setTimeout, clearTimeout,
     console, Map, Set, Array, Math, Date, Object, Number, String, Boolean, JSON, RegExp, Uint8Array, Uint32Array,
-    encodeURIComponent, parseInt, parseFloat, Promise
+    encodeURIComponent, parseInt, parseFloat, isFinite, Promise
   };
   sandbox.globalThis = sandbox;
   vm.runInNewContext(instrumented, sandbox);
@@ -195,6 +195,9 @@ test('Flujo funcional completo de app.js: Carga JSON -> Armar Feed -> Omnibox ->
   // 1. Estado inicial: Armar Feed bloqueado (grisado) hasta cargar JSON
   assert.equal(elementsById.get('feedBuilderFieldset').disabled, true, 'El formulario debe iniciar grisado/deshabilitado');
   assert.equal(elementsById.get('applyFeedBtn').disabled, true, 'Generar Feed debe iniciar deshabilitado');
+  assert.equal(elementsById.get('feedDateRangeAvailable').classList.contains('has-range'), false, 'Sin JSON no debe marcarse rango activo');
+  assert.equal(elementsById.get('feedDateFrom').min, '', 'Sin JSON no debe haber cota min en Desde');
+  assert.equal(windowObj.RedditFeedViewerAPI.getData().datasetDateRange.minTs, null, 'datasetDateRange debe iniciar vacío');
 
   // 2. Cargar mini_perfiles.json
   await hooks.loadData(fixture, 'mini_perfiles.json');
@@ -204,6 +207,24 @@ test('Flujo funcional completo de app.js: Carga JSON -> Armar Feed -> Omnibox ->
   const apiData = windowObj.RedditFeedViewerAPI.getData();
   assert.equal(apiData.allProfiles.length, 8, 'Solo 8 perfiles reales (excluyendo [deleted] de allProfiles)');
   assert.equal(apiData.postById.size, 6, 'Los 6 posts (incluido el [deleted]) deben estar en postById');
+  assert.deepEqual({ ...apiData.datasetDateRange }, {
+    minTs: 1767366000,
+    maxTs: 1770307200,
+    minIsoArt: '2026-01-02',
+    maxIsoArt: '2026-02-05',
+    minDisplayArt: '02/01/2026',
+    maxDisplayArt: '05/02/2026',
+    minDateTimeArt: '02/01/2026 12:00',
+    maxDateTimeArt: '05/02/2026 13:00'
+  }, 'Debe almacenar en memoria el primer y último registro del JSON (incluyendo [deleted]) en ART UTC-3');
+  assert.equal(elementsById.get('feedDateRangeAvailable').classList.contains('has-range'), true);
+  assert.match(elementsById.get('feedDateRangeAvailable').innerHTML, /02\/01\/2026.*05\/02\/2026/);
+  assert.match(elementsById.get('feedDateRangeAvailable').getAttribute('title'), /02\/01\/2026 12:00 ART.*05\/02\/2026 13:00 ART/);
+  assert.equal(elementsById.get('feedDateFrom').min, '2026-01-02');
+  assert.equal(elementsById.get('feedDateFrom').max, '2026-02-05');
+  assert.equal(elementsById.get('feedDateTo').min, '2026-01-02');
+  assert.equal(elementsById.get('feedDateTo').max, '2026-02-05');
+  assert.match(elementsById.get('feedBuilderFileHint').textContent, /02\/01\/2026 – 05\/02\/2026/);
 
   // 3. Generar Feed
   elementsById.get('applyFeedBtn').click();
@@ -248,6 +269,90 @@ test('Flujo funcional completo de app.js: Carga JSON -> Armar Feed -> Omnibox ->
   // 8. Vaciar memoria
   hooks.clearMemory();
   assert.equal(elementsById.get('feedBuilderFieldset').disabled, true, 'Al vaciar memoria, Armar Feed debe volver a bloquearse');
+  assert.equal(windowObj.RedditFeedViewerAPI.getData().datasetDateRange.minTs, null, 'Al vaciar memoria debe limpiarse datasetDateRange');
+  assert.equal(elementsById.get('feedDateRangeAvailable').classList.contains('has-range'), false);
+  assert.equal(elementsById.get('feedDateFrom').min, '');
+  assert.equal(elementsById.get('feedDateTo').max, '');
+});
+
+test('Detección de rango de fechas disponible en JSON: extremos por comentario, cruce de medianoche ART, día único y recarga', async () => {
+  const html = fs.readFileSync(path.join(VIEWER_DIR, 'index.html'), 'utf-8');
+  const appCode = fs.readFileSync(path.join(VIEWER_DIR, 'app.js'), 'utf-8');
+
+  const instrumented = appCode.replace(
+    'initTheme();',
+    'window.__testHooks = { loadData, clearMemory }; initTheme();'
+  );
+
+  const { document, windowObj, elementsById } = createMockDom(html);
+  const sandbox = {
+    window: windowObj,
+    document,
+    localStorage: windowObj.localStorage,
+    requestAnimationFrame: windowObj.requestAnimationFrame,
+    confirm: () => true,
+    alert: () => {},
+    fetch: async () => ({ ok: false }),
+    setTimeout, clearTimeout,
+    console, Map, Set, Array, Math, Date, Object, Number, String, Boolean, JSON, RegExp, Uint8Array, Uint32Array,
+    encodeURIComponent, parseInt, parseFloat, isFinite, Promise
+  };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(instrumented, sandbox);
+
+  const hooks = windowObj.__testHooks;
+
+  await hooks.loadData({
+    perfiles: [
+      {
+        usuario: 'tester',
+        metricas: { subreddits_activos: ['argentina'] },
+        timeline: [
+          { tipo: 'comentario', id: 'c_early', post_id: 'p_mid', subreddit: 'argentina', created_utc: 1773109800, cuerpo: 'Primero' },
+          { tipo: 'post', id: 'p_mid', subreddit: 'argentina', created_utc: 1773327600, titulo: 'Post intermedio' },
+          { tipo: 'comentario', id: 'c_late', post_id: 'p_mid', subreddit: 'argentina', created_utc: 1774043100, cuerpo: 'Último' }
+        ]
+      }
+    ]
+  }, 'bordes_comentarios.json');
+
+  let range = windowObj.RedditFeedViewerAPI.getData().datasetDateRange;
+  assert.equal(range.minIsoArt, '2026-03-09', '02:30 UTC debe mapear al día anterior (23:30 ART)');
+  assert.equal(range.maxIsoArt, '2026-03-20');
+  assert.equal(range.minDateTimeArt, '09/03/2026 23:30');
+  assert.equal(range.maxDateTimeArt, '20/03/2026 18:45');
+
+  elementsById.get('feedDateFrom').value = '2026-03-10';
+  elementsById.get('feedDateTo').value = '2026-03-15';
+
+  await hooks.loadData([
+    {
+      usuario: 'un_dia',
+      metricas: { subreddits_activos: ['argentina'] },
+      timeline: [
+        { tipo: 'post', id: 'p_1', subreddit: 'argentina', created_utc: 1776265200, titulo: 'Mañana' },
+        { tipo: 'comentario', id: 'c_1', post_id: 'p_1', subreddit: 'argentina', created_utc: 1776276000, cuerpo: 'Tarde' }
+      ]
+    }
+  ], 'un_dia.json');
+
+  range = windowObj.RedditFeedViewerAPI.getData().datasetDateRange;
+  assert.equal(range.minDisplayArt, '15/04/2026');
+  assert.equal(range.maxDisplayArt, '15/04/2026');
+  assert.equal(
+    elementsById.get('feedDateRangeAvailable').innerHTML,
+    '📅 Disponible en JSON: <strong>15/04/2026</strong>',
+    'Cuando min y max caen el mismo día ART no debe repetir la fecha con "al"'
+  );
+  assert.equal(elementsById.get('feedDateFrom').value, '', 'Fecha previa fuera del nuevo rango debe limpiarse al cambiar JSON');
+  assert.equal(elementsById.get('feedDateTo').value, '', 'Fecha previa fuera del nuevo rango debe limpiarse al cambiar JSON');
+
+  await hooks.loadData({ perfiles: [{ usuario: 'vacio', timeline: [] }] }, 'vacio.json');
+  range = windowObj.RedditFeedViewerAPI.getData().datasetDateRange;
+  assert.equal(range.minTs, null);
+  assert.equal(elementsById.get('feedDateRangeAvailable').classList.contains('has-range'), false);
+  assert.match(elementsById.get('feedDateRangeAvailable').textContent, /Sin fechas registradas/);
+  assert.equal(elementsById.get('feedDateFrom').min, '');
 });
 
 test('Módulo FAQ reutilizable (faq.js) y botón global Ayuda: cobertura de pantallas públicas y referencia a Documentation/', async () => {
@@ -273,7 +378,7 @@ test('Módulo FAQ reutilizable (faq.js) y botón global Ayuda: cobertura de pant
     fetch: async () => ({ ok: false }),
     setTimeout, clearTimeout,
     console, Map, Set, Array, Math, Date, Object, Number, String, Boolean, JSON, RegExp, Uint8Array, Uint32Array,
-    encodeURIComponent, parseInt, parseFloat, Promise
+    encodeURIComponent, parseInt, parseFloat, isFinite, Promise
   };
   sandbox.globalThis = sandbox;
   vm.runInNewContext(instrumentedApp, sandbox);
@@ -283,8 +388,8 @@ test('Módulo FAQ reutilizable (faq.js) y botón global Ayuda: cobertura de pant
   assert.ok(ctrl, 'RedditFaqController debe registrarse en window');
   assert.deepEqual(
     ctrl.getSectionIds().sort(),
-    ['feed', 'profile', 'scraping'],
-    'Deben existir las 3 secciones contextuales públicas del visor'
+    ['activity', 'feed', 'profile', 'scraping'],
+    'Deben existir las 4 secciones contextuales públicas del visor'
   );
 
   const faqDialog = elementsById.get('faqDialog');
@@ -292,7 +397,7 @@ test('Módulo FAQ reutilizable (faq.js) y botón global Ayuda: cobertura de pant
   const accordion = elementsById.get('faqAccordionSection');
   const helpBtn = elementsById.get('headerHelpBtn');
 
-  // 1. Botón del Paso 1 (#feedBuilderFaqBtn) -> scraping (flujo core de 3 etapas + validador)
+  // 1. Botón del Paso 1 (#feedBuilderFaqBtn) -> scraping
   elementsById.get('feedBuilderFaqBtn').click();
   assert.equal(faqDialog.open, true);
   assert.equal(ctrl.getActiveSectionId(), 'scraping');
@@ -306,7 +411,15 @@ test('Módulo FAQ reutilizable (faq.js) y botón global Ayuda: cobertura de pant
   assert.ok(docRefEl.textContent.includes('Documentation/GUIA_FEED.md'));
   ctrl.closeFaq();
 
-  // 3. En Perfil de usuario -> #headerHelpBtn abre guía de Perfil (Documentation/GUIA_PERFILES.md)
+  // 3. En Actividad -> #headerHelpBtn abre guía de Actividad (Documentation/GUIA_ACTIVIDAD.md)
+  elementsById.get('tabActivity').click();
+  elementsById.get('activityMenuDailyBtn').click();
+  helpBtn.click();
+  assert.equal(ctrl.getActiveSectionId(), 'activity');
+  assert.ok(docRefEl.textContent.includes('Documentation/GUIA_ACTIVIDAD.md'));
+  ctrl.closeFaq();
+
+  // 4. En Perfil de usuario -> #headerHelpBtn abre guía de Perfil (Documentation/GUIA_PERFILES.md)
   await windowObj.__testHooks.loadData(fixture, 'mini_perfiles.json');
   const alice = windowObj.RedditFeedViewerAPI.getData().userProfileMap.get('alice');
   windowObj.__testHooks.selectUser(alice);
@@ -315,7 +428,7 @@ test('Módulo FAQ reutilizable (faq.js) y botón global Ayuda: cobertura de pant
   assert.ok(docRefEl.textContent.includes('Documentation/GUIA_PERFILES.md'));
   assert.equal(accordion.children[0].open, true, 'En Perfil el primer acordeón debe abrirse');
 
-  // 4. Expandir todo y Contraer todo
+  // 5. Expandir todo y Contraer todo
   const toggleAllBtn = elementsById.get('faqToggleAllBtn');
   toggleAllBtn.click();
   assert.equal(toggleAllBtn.getAttribute('aria-expanded'), 'true');
@@ -324,7 +437,7 @@ test('Módulo FAQ reutilizable (faq.js) y botón global Ayuda: cobertura de pant
   assert.equal(toggleAllBtn.getAttribute('aria-expanded'), 'false');
   assert.ok(accordion.children.every(d => d.open === false));
 
-  // 5. Verificar reseteo automático de scrollTop al tope tras showModal() al cambiar de sección
+  // 6. Verificar reseteo automático de scrollTop al tope tras showModal() al cambiar de sección
   const faqBody = elementsById.get('faqDialogBody');
   let internalScrollTop = 280;
   Object.defineProperty(faqBody, 'scrollTop', {
@@ -342,4 +455,299 @@ test('Módulo FAQ reutilizable (faq.js) y botón global Ayuda: cobertura de pant
 
   elementsById.get('faqDialogCloseBtn').click();
   assert.equal(faqDialog.open, false);
+});
+
+test('Pestaña Actividad (activity.js + app.js): menú de vistas (Diaria y Calendario), herencia híbrida desde Armar Feed, toggles posts/comentarios y vaciado', async () => {
+  const html = fs.readFileSync(path.join(VIEWER_DIR, 'index.html'), 'utf-8');
+  const appCode = fs.readFileSync(path.join(VIEWER_DIR, 'app.js'), 'utf-8');
+  const activityCode = fs.readFileSync(path.join(VIEWER_DIR, 'activity.js'), 'utf-8');
+  const fixture = JSON.parse(fs.readFileSync(MINI_PERFILES, 'utf-8'));
+
+  const instrumentedApp = appCode.replace(
+    'initTheme();',
+    'window.__testHooks = { loadData, clearMemory }; initTheme();'
+  );
+
+  const { document, windowObj, elementsById } = createMockDom(html);
+  const sandbox = {
+    window: windowObj,
+    document,
+    localStorage: windowObj.localStorage,
+    requestAnimationFrame: windowObj.requestAnimationFrame,
+    confirm: () => true,
+    alert: () => {},
+    fetch: async () => ({ ok: false }),
+    setTimeout, clearTimeout,
+    console, Map, Set, Array, Math, Date, Object, Number, String, Boolean, JSON, RegExp, Uint8Array, Uint32Array,
+    encodeURIComponent, parseInt, parseFloat, isFinite, Promise
+  };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(instrumentedApp, sandbox);
+  vm.runInNewContext(activityCode, sandbox);
+
+  assert.ok(windowObj.RedditActivityController, 'RedditActivityController debe registrarse en window');
+
+  // 1. Menú desplegable en #tabActivity (Vista diaria / Vista por calendario) y estado vacío inicial
+  assert.equal(elementsById.get('activityMenuDropdown').classList.contains('hidden'), true);
+  elementsById.get('tabActivity').click();
+  assert.equal(elementsById.get('activityMenuDropdown').classList.contains('hidden'), false, 'Clic en Actividad debe abrir el menú de vistas');
+  assert.equal(elementsById.get('tabActivity').getAttribute('aria-expanded'), 'true');
+
+  elementsById.get('activityMenuDailyBtn').click();
+  assert.equal(elementsById.get('activityMenuDropdown').classList.contains('hidden'), true, 'Elegir una vista debe cerrar el menú');
+  assert.equal(elementsById.get('sectionActivity').classList.contains('hidden'), false);
+  assert.equal(elementsById.get('activityEmptyState').classList.contains('hidden'), false);
+  assert.equal(elementsById.get('activityPanelsWrap').classList.contains('hidden'), true);
+  assert.equal(elementsById.get('activityCalendarWrap').classList.contains('hidden'), true);
+
+  // 2. Cargar mini_perfiles.json -> se renderizan ambas tablas 7x24 en Vista diaria con las 2 comunidades
+  await windowObj.__testHooks.loadData(fixture, 'mini_perfiles.json');
+  assert.equal(elementsById.get('activityEmptyState').classList.contains('hidden'), true);
+  assert.equal(elementsById.get('activityPanelsWrap').classList.contains('hidden'), false);
+  assert.equal(elementsById.get('activityCalendarWrap').classList.contains('hidden'), true);
+  assert.equal(elementsById.get('activityPostsGridWrap').children.length, 1, 'Debe montar la tabla semántica de Posts');
+  assert.equal(elementsById.get('activityCommentsGridWrap').children.length, 1, 'Debe montar la tabla semántica de Comentarios');
+  assert.match(elementsById.get('activityOverviewBar').innerHTML, /Posts:<\/strong>\s*6/);
+  assert.match(elementsById.get('activityOverviewBar').innerHTML, /Comentarios:<\/strong>\s*18/);
+
+  // 2b. Cambiar a "Vista por calendario" desde el menú -> renderiza tarjetas Mes-Año (< 1 año) y toggles Posts/Comentarios
+  elementsById.get('tabActivity').click();
+  elementsById.get('activityMenuCalendarBtn').click();
+  assert.equal(windowObj.RedditActivityController.getViewMode(), 'calendar');
+  assert.equal(elementsById.get('activityMenuCalendarBtn').getAttribute('aria-checked'), 'true');
+  assert.equal(elementsById.get('activityMenuDailyBtn').getAttribute('aria-checked'), 'false');
+  assert.equal(elementsById.get('activityPanelsWrap').classList.contains('hidden'), true);
+  assert.equal(elementsById.get('activityCalendarWrap').classList.contains('hidden'), false);
+  assert.match(elementsById.get('activityHeadingTitle').textContent, /Calendario/);
+  assert.equal(elementsById.get('activityCalendarGridWrap').children.length, 1, 'Debe montar la grilla de meses');
+  const monthsGrid = elementsById.get('activityCalendarGridWrap').children[0];
+  assert.equal(monthsGrid.children.length, 2, 'mini_perfiles abarca Enero 2026 y Febrero 2026 (2 tarjetas Mes-Año)');
+
+  // Toggles independientes de Publicaciones y Comentarios (formato posts/comentarios separado por barra)
+  const calPostsBtn = elementsById.get('activityCalTogglePostsBtn');
+  const calCommsBtn = elementsById.get('activityCalToggleCommentsBtn');
+  assert.equal(calPostsBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(calCommsBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(elementsById.get('activityCalendarCard').classList.contains('is-combo'), true);
+  assert.equal(monthsGrid.children[0].children[0].children[1].textContent, '4/15', 'Enero 2026 debe mostrar 4/15 (posts/comentarios) cuando ambos están activos');
+  assert.match(elementsById.get('activityCalendarInsights').innerHTML, /1\/7 \(posts\/coms\)/);
+
+  calCommsBtn.click();
+  assert.equal(calPostsBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(calCommsBtn.getAttribute('aria-pressed'), 'false');
+  assert.equal(elementsById.get('activityCalendarCard').classList.contains('is-posts'), true);
+  assert.equal(elementsById.get('activityCalendarGridWrap').children[0].children[0].children[0].children[1].textContent, '4');
+
+  calPostsBtn.click();
+  assert.equal(calPostsBtn.getAttribute('aria-pressed'), 'false');
+  assert.equal(calCommsBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(elementsById.get('activityCalendarCard').classList.contains('is-comments'), true);
+  assert.equal(elementsById.get('activityCalendarGridWrap').children[0].children[0].children[0].children[1].textContent, '15');
+
+  calPostsBtn.click();
+  assert.equal(calPostsBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(calCommsBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(elementsById.get('activityCalendarGridWrap').children[0].children[0].children[0].children[1].textContent, '4/15');
+
+  // Volver a Vista diaria para probar herencia de filtros desde Armar Feed
+  elementsById.get('tabActivity').click();
+  elementsById.get('activityMenuDailyBtn').click();
+
+  // 3. Configurar Armar Feed (solo AskArgentina + febrero 2026) -> Actividad hereda ese alcance
+  const feedChks = elementsById.get('subCheckboxList').querySelectorAll('.sub-chk');
+  feedChks.forEach(c => { c.checked = (c.value === 'AskArgentina'); });
+  elementsById.get('feedDateFrom').value = '2026-02-01';
+  elementsById.get('feedDateTo').value = '2026-02-28';
+  elementsById.get('applyFeedBtn').click();
+
+  elementsById.get('tabActivity').click();
+  elementsById.get('activityMenuDailyBtn').click();
+  assert.equal(elementsById.get('activitySubMultiLabel').textContent, 'r/AskArgentina');
+  assert.equal(elementsById.get('activityDateFrom').value, '2026-02-01');
+  assert.match(elementsById.get('activityOverviewBar').innerHTML, /Posts:<\/strong>\s*1/);
+  assert.match(elementsById.get('activityOverviewBar').innerHTML, /Comentarios:<\/strong>\s*3/);
+  const feedCountBefore = elementsById.get('feedItemsList').children.length;
+
+  // 4. Explorar libremente en Actividad ("Todas" + limpiar fechas) sin mutar el Feed
+  elementsById.get('activitySubsAllBtn').click();
+  elementsById.get('activityClearDatesBtn').click();
+  assert.equal(elementsById.get('activitySubMultiLabel').textContent, 'Todas (2)');
+  assert.match(elementsById.get('activityOverviewBar').innerHTML, /Posts:<\/strong>\s*6/);
+  assert.equal(elementsById.get('feedItemsList').children.length, feedCountBefore, 'Explorar en Actividad no debe alterar el Feed');
+
+  // 5. Botón "↺ Sincronizar con Feed" restaura el filtro de Armar Feed
+  elementsById.get('activitySyncFeedBtn').click();
+  assert.equal(elementsById.get('activitySubMultiLabel').textContent, 'r/AskArgentina');
+  assert.equal(elementsById.get('activityDateFrom').value, '2026-02-01');
+
+  // 6. Toggle "123 Mostrar valores" actualiza aria-pressed y clase CSS en ambas vistas
+  const toggleBtn = elementsById.get('activityToggleValuesBtn');
+  assert.equal(toggleBtn.getAttribute('aria-pressed'), 'false');
+  toggleBtn.click();
+  assert.equal(toggleBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(elementsById.get('activityPanelsWrap').classList.contains('show-cell-values'), true);
+  assert.equal(elementsById.get('activityCalendarWrap').classList.contains('show-cell-values'), true);
+
+  // 7. Vaciar memoria resetea la pestaña Actividad al estado inicial
+  windowObj.__testHooks.clearMemory();
+  assert.equal(elementsById.get('activityPanelsWrap').classList.contains('hidden'), true);
+  assert.equal(elementsById.get('activityCalendarWrap').classList.contains('hidden'), true);
+  assert.equal(elementsById.get('activityEmptyState').classList.contains('hidden'), false);
+});
+
+test('Cancelación de carga de JSON: modal inicial, streaming >= 32 MB con Esc, preservación de dataset previo e invisibilidad sin onCancel', async () => {
+  const html = fs.readFileSync(path.join(VIEWER_DIR, 'index.html'), 'utf-8');
+  const appCode = fs.readFileSync(path.join(VIEWER_DIR, 'app.js'), 'utf-8');
+  const fixture = JSON.parse(fs.readFileSync(MINI_PERFILES, 'utf-8'));
+
+  const instrumentedApp = appCode.replace(
+    'initTheme();',
+    'window.__testHooks = { loadData, handleFileSelection, clearMemory }; initTheme();'
+  );
+
+  const { document, windowObj, elementsById } = createMockDom(html);
+  const alerts = [];
+  const sandbox = {
+    window: windowObj,
+    document,
+    localStorage: windowObj.localStorage,
+    requestAnimationFrame: windowObj.requestAnimationFrame,
+    AbortController,
+    TextDecoder,
+    TextDecoderStream,
+    confirm: () => true,
+    alert: (msg) => { alerts.push(String(msg)); },
+    fetch: async () => ({ ok: false }),
+    setTimeout, clearTimeout,
+    console, Map, Set, Array, Math, Date, Object, Number, String, Boolean, JSON, RegExp, Uint8Array, Uint32Array,
+    encodeURIComponent, parseInt, parseFloat, isFinite, Promise
+  };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(instrumentedApp, sandbox);
+
+  const hooks = windowObj.__testHooks;
+  const loadingDialog = elementsById.get('loadingDialog');
+  const loadingActions = elementsById.get('loadingActions');
+  const loadingCancelBtn = elementsById.get('loadingCancelBtn');
+  const fileInput = elementsById.get('fileInput');
+
+  // 1. Cancelar lectura en el modal inicial con clic en #loadingCancelBtn (< 32 MB)
+  fileInput.value = 'C:\\fakepath\\enorme_inicial.json';
+  const slowSmallFile = {
+    name: 'enorme_inicial.json',
+    size: 8 * 1024 * 1024,
+    text: () => new Promise(() => {})
+  };
+
+  const pLoad1 = hooks.handleFileSelection(slowSmallFile);
+  await new Promise(r => setTimeout(r, 25));
+
+  assert.equal(loadingDialog.open, true, 'El modal de carga debe estar abierto');
+  assert.equal(loadingActions.classList.contains('hidden'), false, 'El contenedor del botón Cancelar carga debe ser visible');
+  assert.equal(loadingCancelBtn.disabled, false, 'El botón Cancelar carga debe estar habilitado');
+  assert.equal(windowObj.RedditFeedViewerAPI.isFileLoading(), true, 'Debe informar carga de archivo en curso');
+
+  loadingCancelBtn.click();
+  const res1 = await pLoad1;
+
+  assert.equal(res1, false, 'La carga cancelada debe resolver en false');
+  assert.equal(alerts.length, 0, 'Cancelar carga no debe disparar ningún alert() de error');
+  assert.equal(loadingDialog.open, false, 'El modal de carga debe cerrarse tras cancelar');
+  assert.equal(loadingActions.classList.contains('hidden'), true, 'Las acciones de cancelación deben ocultarse al cerrar');
+  assert.equal(fileInput.value, '', 'fileInput.value debe limpiarse para permitir re-seleccionar el mismo archivo');
+  assert.equal(windowObj.RedditFeedViewerAPI.getData().allProfiles.length, 0, 'No deben quedar perfiles en memoria');
+  assert.equal(elementsById.get('feedBuilderFieldset').disabled, true, 'El modal inicial debe seguir bloqueado sin JSON');
+  assert.equal(elementsById.get('feedBuilderDialog').open, true, 'El modal inicial Armar Feed debe permanecer abierto');
+  assert.match(elementsById.get('statusText').textContent, /Carga cancelada \(enorme_inicial\.json\)/);
+  assert.match(elementsById.get('feedBuilderFileHint').innerHTML, /enorme_inicial\.json.*cancelada/);
+
+  // 2. Cancelar lectura por Streaming (>= 32 MB) presionando Escape (evento cancel en #loadingDialog)
+  let streamReaderCancelled = false;
+  let chunkCalls = 0;
+  const bigStreamFile = {
+    name: 'dataset_gigante.json',
+    size: 64 * 1024 * 1024,
+    stream() {
+      return {
+        pipeThrough() { return this; },
+        getReader() {
+          return {
+            async read() {
+              chunkCalls++;
+              if (chunkCalls === 1) {
+                return { done: false, value: '{"metadata":{"posts_totales_indexados":999},"perfiles":[' + JSON.stringify(fixture.perfiles[0]) + ',' };
+              }
+              await new Promise(r => setTimeout(r, 40));
+              return { done: false, value: JSON.stringify(fixture.perfiles[1]) + ',' };
+            },
+            async cancel() {
+              streamReaderCancelled = true;
+            }
+          };
+        }
+      };
+    }
+  };
+
+  const pLoad2 = hooks.handleFileSelection(bigStreamFile);
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(loadingDialog.open, true);
+
+  let defaultPreventedOnEsc = false;
+  loadingDialog.dispatch('cancel', {
+    preventDefault() { defaultPreventedOnEsc = true; }
+  });
+  const res2 = await pLoad2;
+
+  assert.equal(defaultPreventedOnEsc, true, 'Escape debe interceptarse con preventDefault() para cancelar controladamente');
+  assert.equal(res2, false);
+  assert.equal(streamReaderCancelled, true, 'Debe invocar reader.cancel() sobre el stream del archivo grande');
+  assert.equal(alerts.length, 0, 'Cancelar streaming con Escape no debe disparar alert()');
+  assert.equal(windowObj.RedditFeedViewerAPI.getData().allProfiles.length, 0, 'Los perfiles leídos parcialmente en el stream deben descartarse');
+
+  // 3. Preservación atómica del dataset previo si se cancela a mitad de la indexación cooperativa (> 2500 perfiles)
+  await hooks.loadData(fixture, 'mini_perfiles.json');
+  const prevStatus = elementsById.get('statusText').textContent;
+  assert.equal(windowObj.RedditFeedViewerAPI.getData().allProfiles.length, 8);
+  assert.equal(windowObj.RedditFeedViewerAPI.getData().postById.size, 6);
+
+  const syntheticProfiles = Array.from({ length: 3000 }, (_, idx) => ({
+    usuario: `synth_user_${idx}`,
+    es_anonimo: false,
+    metricas: { subreddits_activos: ['TestSub'] },
+    timeline: [
+      { tipo: 'post', id: `sp_${idx}`, subreddit: 'TestSub', titulo: `Post ${idx}`, created_utc: 1768000000 + idx, score: 1 }
+    ]
+  }));
+  const largeIndexFile = {
+    name: 'reemplazo_3000.json',
+    size: 5 * 1024 * 1024,
+    text: async () => JSON.stringify({ metadata: { posts_totales_indexados: 3000, comentarios_totales_indexados: 0 }, perfiles: syntheticProfiles })
+  };
+
+  const pLoad3 = hooks.handleFileSelection(largeIndexFile);
+  for (let tries = 0; tries < 40; tries++) {
+    const pctAttr = elementsById.get('loadingProgressBar').getAttribute('value');
+    if (Number(pctAttr) >= 85) break;
+    await new Promise(r => setTimeout(r, 5));
+  }
+  assert.ok(Number(elementsById.get('loadingProgressBar').getAttribute('value')) >= 85, 'Debe alcanzar el progreso de indexación cooperativa (>= 85%)');
+
+  windowObj.RedditFeedViewerAPI.cancelActiveFileLoad();
+  const res3 = await pLoad3;
+
+  assert.equal(res3, false);
+  assert.equal(alerts.length, 0);
+  const dataAfterAbort = windowObj.RedditFeedViewerAPI.getData();
+  assert.equal(dataAfterAbort.allProfiles.length, 8, 'El dataset previo (8 perfiles) debe permanecer intacto tras cancelar indexación');
+  assert.equal(dataAfterAbort.postById.size, 6, 'Los 6 posts previos deben permanecer intactos');
+  assert.equal(dataAfterAbort.userProfileMap.has('synth_user_0'), false, 'Ningún perfil del archivo abortado debe filtrarse a memoria');
+  assert.equal(elementsById.get('statusText').textContent, prevStatus, 'El texto de estado previo debe restaurarse intacto');
+  assert.equal(elementsById.get('feedBuilderFieldset').disabled, false, 'El configurador debe seguir desbloqueado con el dataset previo');
+
+  // 4. Cuando LoadingModal se invoca sin onCancel, el botón Cancelar carga permanece oculto
+  await windowObj.RedditLoadingModal.show('⏳ Procesando tarea', 'Procesando...', 40);
+  assert.equal(loadingActions.classList.contains('hidden'), true, 'Sin onCancel no debe mostrarse el botón Cancelar carga');
+  assert.equal(windowObj.RedditLoadingModal.requestCancel(), false);
+  windowObj.RedditLoadingModal.hide();
 });

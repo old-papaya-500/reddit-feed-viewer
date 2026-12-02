@@ -26,13 +26,20 @@ jobs:
     steps:
       - name: Checkout del repositorio
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Configurar Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
 
-      - name: Ejecutar suite de pruebas automatizadas
+      - name: Ejecutar pruebas automatizadas (selectivo en PR, completo en push a main / manual)
+        shell: bash
         run: |
           node -v
-          node tests/run_all_tests.js
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            node tests/run_all_tests.js --changed --base "${{ github.event.pull_request.base.sha }}"
+          else
+            node tests/run_all_tests.js
+          fi

@@ -1,6 +1,6 @@
 # Reddit Archiver & Feed Viewer (Public Edition)
 
-Herramientas livianas en **Node.js puro** y **HTML5/JS estático** (cero dependencias externas) para buscar publicaciones de Reddit por rango de fechas, extraer árboles completos de comentarios y explorarlos en un visor web offline tipo Feed y Perfiles.
+Herramientas livianas en **Node.js puro** y **HTML5/JS estático** (cero dependencias externas) para buscar publicaciones de Reddit por rango de fechas, extraer árboles completos de comentarios y explorarlos en un visor web offline con **Feed**, **Mapas de Calor de Actividad** (semanal y calendario) y **Perfiles de Usuario**.
 
 ---
 
@@ -20,7 +20,7 @@ Herramientas livianas en **Node.js puro** y **HTML5/JS estático** (cero depende
         ↓
 3. [consolidar_perfiles.js]   --> resultados/consolidados/perfiles_YYYYMMDD_HHMMSS/perfiles_usuarios.json
         ↓
-4. [viewer/index.html]        --> Visor Web Offline (Feed, búsqueda por título, perfiles y árboles de comentarios)
+4. [viewer/index.html]        --> Visor Web Offline (Feed, Actividad 7x24 y Calendario, perfiles y comentarios)
 ```
 
 ---
@@ -30,7 +30,7 @@ Herramientas livianas en **Node.js puro** y **HTML5/JS estático** (cero depende
 Todos los scripts tienen **modo interactivo** (ejecutándolos sin argumentos) o **CLI**:
 
 ### 1. Buscar Publicaciones en Paralelo (`buscar.js`)
-Extrae publicaciones en paralelo respetando horario argentino (**ART, UTC-3**) con particionado temporal (`--shard mes|semana|dia`), hasta **20 hilos concurrentes** (`-c`, por defecto `3`), enfriamiento global compartido ante `422/429`, reanudación por partición (`--resume`) y filtro opcional por flair. Genera `.json`, `.csv` (UTF-8 BOM compatible con Excel) y `.md` (opcional con `--no-md`) dentro de una carpeta única en `resultados/`.
+Extrae publicaciones en paralelo respetando horario argentino (**ART, UTC-3**) con particionado temporal (`--shard mes|semana|dia`), hasta **20 hilos concurrentes** (`-c`, por defecto `3`), diagnóstico inteligente de errores `HTTP 422` (distinguiendo sobrecarga temporal vs. parámetros inválidos), soporte de encabezado `Retry-After`, enfriamiento global compartido ante `422/429`, reanudación por partición (`--resume`) y filtro opcional por flair. Genera `.json`, `.csv` (UTF-8 BOM compatible con Excel) y `.md` (opcional con `--no-md`) dentro de una carpeta única en `resultados/`.
 
 ```bash
 # Modo interactivo:
@@ -47,7 +47,7 @@ node buscar.js --resume "resultados/<carpeta_de_corrida>"
 ```
 
 ### 2. Extraer Árbol de Comentarios en Paralelo (`scrapear_comentarios.js`)
-Recorre las publicaciones extraídas en paralelo (`-c 3` por defecto, hasta **`20`** hilos) y descarga el árbol jerárquico completo de comentarios (`depth`, `parent_id`, `author`, `score`, `body`) preservando el cuerpo de texto del post (`post_selftext`). Utiliza checkpoints incrementales *append-only* `.jsonl` (sin límite de 512 MB) para pausar con `Ctrl+C` y reanudar, y modo ligero opcional (`--lite`) para ahorrar ~70% de espacio en disco.
+Recorre las publicaciones extraídas en paralelo (`-c 3` por defecto, hasta **`20`** hilos) y descarga el árbol jerárquico completo de comentarios (`depth`, `parent_id`, `author`, `score`, `body`) preservando el cuerpo de texto del post (`post_selftext`). Utiliza checkpoints incrementales *append-only* `.jsonl` (con resguardo automático ante cortes abruptos sin salto de línea final) para pausar con `Ctrl+C` y reanudar, y modo ligero opcional (`--lite`) para ahorrar ~70% de espacio en disco.
 
 ```bash
 node scrapear_comentarios.js
@@ -71,15 +71,18 @@ node validar_json.js resultados/consolidados/<carpeta>/perfiles_usuarios.json
 
 ---
 
-## 🌐 Visor Web de Feed y Perfiles (`viewer/index.html`)
+## 🌐 Visor Web de Feed, Actividad y Perfiles (`viewer/index.html`)
 
 Abrí `viewer/index.html` directamente en tu navegador (doble clic, sin servidor):
 
-- **Carga Streaming + Modal de progreso:** soporta archivos JSON grandes sin congelar la interfaz. Menú **`📁 Archivos ▾`** unificado (*Cargar JSON* + *Vaciar memoria*).
-- **Configurador Amplio `🗂️ Armar Feed` + Feed Centrado:** modal inicial en 2 pasos (cargar JSON → elegir comunidades, fechas ART y orden inicial), reabrible en cualquier momento desde **`⚙️ Armar Feed`**, con botón **`❓ Cómo generar el JSON`** para consultar los comandos CLI paso a paso. Feed centrado al 90% del ancho con **barra de reordenamiento instantáneo** (`Fecha descendente`, `Fecha ascendente`, `Mayor score`) e **indicador flotante de Mes y Año al scrollear**.
-- **Sistema de Ayuda Contextual (`❓ Ayuda`):** botón global en el header que abre automáticamente la guía de la pantalla activa (`Feed` o `Perfil de Usuario`) en un modal reutilizable con acordeones, botones `Expandir todo` / `Contraer todo` y bloques de código copiables.
+- **Carga Streaming con Botón `✕ Cancelar carga`:** soporta archivos JSON de cientos de MB o varios GB sin congelar la interfaz, permitiendo abortar en cualquier momento (`✕ Cancelar carga` o tecla `Esc`) y preservando intacto cualquier dataset previamente cargado en memoria. Menú **`📁 Archivos ▾`** unificado (*Cargar JSON* + *Vaciar memoria*).
+- **Configurador Amplio `🗂️ Armar Feed` + Detección de Rango de Fechas:** modal inicial en 2 pasos que detecta y muestra automáticamente el **período disponible en el JSON** (primer y último post o comentario en **ART UTC-3**, acotando `min`/`max` en los selectores de calendario), reabrible desde **`⚙️ Armar Feed`**, con botón **`❓ Cómo generar el JSON`**. Feed centrado al 90% del ancho con **barra de reordenamiento instantáneo** (`Fecha descendente`, `Fecha ascendente`, `Mayor score`) e **indicador flotante de Mes y Año al scrollear**.
+- **Sección `🕒 Actividad ▾` (Vista Diaria y Vista por Calendario):**
+  - **`🕒 Vista diaria`:** dos mapas de calor semanales `7 días × 24 horas` (**ART UTC-3**) apilados para *Publicaciones* y *Comentarios*, con totales marginales (`Σ Día`, `Σ Hora`), escala relativa `min(>0)..max` y detección automática de franjas de 3 horas pico/valle (excluyendo bots utilitarios conocidos e incluyendo cuentas `[deleted]`).
+  - **`📅 Vista por calendario`:** evolución día por día sobre fechas naturales (`YYYY-MM-DD`) que alterna automáticamente entre tarjetas mensuales grandes (`< 1 año`) y almanaques anuales de 12 mini-meses (`≥ 1 año`), con toggles independientes de *Publicaciones* y *Comentarios* (mostrando conteos `posts/comentarios` separados por barra cuando ambos están activos).
+- **Sistema de Ayuda Contextual (`❓ Ayuda`):** botón global en el header que abre automáticamente la guía de la pantalla activa (`Feed`, `Actividad` o `Perfil de Usuario`) en un modal reutilizable con acordeones, botones `Expandir todo` / `Contraer todo` y bloques de código copiables.
 - **Omnibox Unificado (`🔍 Buscar post o usuario...`):** buscá posts por título (`Enter`, con chip removible y resaltado `<mark>`) o saltá directo al perfil de cualquier usuario activo (también con prefijo `u/`), con historial de los **últimos 5 buscados recientemente** y botón **`Borrar historial`**.
-- **Vista de Perfil de Usuario y Preservación de Scroll:** métricas individuales (KPIs), filtro *multiple-choice* por subreddit, barra de reordenamiento, línea de tiempo filtrable por Posts / Comentarios y botón **`← Volver al Feed`** que restaura tu posición exacta de scroll.
+- **Vista de Perfil de Usuario y Preservación de Scroll:** métricas individuales (KPIs), filtro *multiple-choice* por subreddit, barra de reordenamiento, línea de tiempo filtrable por Posts / Comentarios y botón **`← Volver`** inteligente que restaura tu vista de origen y posición exacta de scroll.
 - **Árbol de Comentarios Reconstruido:** al abrir cualquier publicación reconstruye el hilo completo con respuestas anidadas (incluyendo contenido `[deleted]` sin romper la jerarquía e hidratación bajo demanda para datasets `--lite` cuando *Offline* está en OFF).
 - **Modo Offline Estricto (`Offline: ON/OFF`):** evita cualquier petición externa a Internet.
 - **Header Responsivo y Menú `🎨 Apariencia ▾`:** 4 estilos visuales (`Original`, `Editorial`, `OSINT`, `Nordic`), modo Claro / Oscuro y adaptación fluida en pantallas de escritorio, tablet y móvil.
@@ -88,7 +91,8 @@ Abrí `viewer/index.html` directamente en tu navegador (doble clic, sin servidor
 
 ## 📚 Documentación
 
-- **[`Documentation/GUIA_FEED.md`](Documentation/GUIA_FEED.md):** guía detallada del Header, Omnibox, `Armar Feed`, modo Offline, píldora de fecha y árboles de comentarios.
+- **[`Documentation/GUIA_FEED.md`](Documentation/GUIA_FEED.md):** guía detallada del Header, Omnibox, `Armar Feed`, cancelación de carga, rango de fechas disponible, modo Offline, píldora de fecha y árboles de comentarios.
+- **[`Documentation/GUIA_ACTIVIDAD.md`](Documentation/GUIA_ACTIVIDAD.md):** guía completa de `🕒 Actividad ▾` (`Vista diaria` 7×24 y `Vista por calendario` mensual/anual, filtros híbridos, bandas pico/valle y escala relativa).
 - **[`Documentation/GUIA_PERFILES.md`](Documentation/GUIA_PERFILES.md):** guía de la ficha de Perfil de Usuario, filtro *multiple-choice* por subreddit, KPIs y trazabilidad de respuestas.
 - **[`CHANGELOG.md`](CHANGELOG.md):** historial de versiones y novedades del proyecto.
 
@@ -96,10 +100,22 @@ Abrí `viewer/index.html` directamente en tu navegador (doble clic, sin servidor
 
 ## 🧪 Pruebas Automatizadas y CI
 
-La suite corre en **Node.js puro** (cero dependencias) y se ejecuta automáticamente en **GitHub Actions** (`.github/workflows/ci.yml`) sobre Node.js 20, 22 y 24:
+La suite corre 100% offline en **Node.js puro** (cero dependencias) y se ejecuta automáticamente en **GitHub Actions** (`.github/workflows/ci.yml`) sobre Node.js 20, 22 y 24:
 
 ```bash
+# Suite completa:
 node tests/run_all_tests.js
+
+# Ejecución selectiva según archivos modificados:
+node tests/run_all_tests.js --changed
 ```
 
-Valida sintaxis de todos los scripts `.js`, el pipeline completo de consolidación con fixtures sintéticos (`tests/fixtures/`), la integridad de IDs DOM de `viewer/app.js` y `viewer/faq.js`, los flujos de Feed/Perfil/Omnibox/scroll y las secciones contextuales de ayuda.
+Valida sintaxis de todos los scripts `.js`, pruebas offline con mock de red para `buscar.js` y `scrapear_comentarios.js`, el pipeline completo de consolidación y validación (`consolidar_perfiles.js` + `validar_json.js`), el motor analítico de `viewer/activity.js`, la integridad de IDs DOM de `viewer/app.js`, `viewer/faq.js` y `viewer/activity.js`, los flujos de Feed/Actividad/Perfil/Omnibox/cancelación y las secciones contextuales de ayuda.
+
+---
+
+## ☕ Apoyar el Proyecto
+
+Si esta herramienta te resulta útil, podés apoyar su desarrollo invitando un tecito:
+
+👉 **[https://tecito.app/old_papaya_500](https://tecito.app/old_papaya_500)**
