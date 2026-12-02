@@ -533,6 +533,23 @@ async function main() {
     console.log(`\n[Checkpoint detectado]: Se reanudan ${processedIds.size.toLocaleString()} publicaciones ya procesadas previamente (${totalCommentsCount.toLocaleString()} comentarios).`);
   }
 
+  // Asegurar salto de línea final si el checkpoint previo quedó truncado sin '\n' (evita pegar el siguiente registro)
+  if (fs.existsSync(checkpointFile)) {
+    const cpSize = fs.statSync(checkpointFile).size;
+    if (cpSize > 0) {
+      const checkFd = fs.openSync(checkpointFile, 'r');
+      const lastByte = Buffer.alloc(1);
+      try {
+        fs.readSync(checkFd, lastByte, 0, 1, cpSize - 1);
+      } finally {
+        fs.closeSync(checkFd);
+      }
+      if (lastByte[0] !== 0x0a) {
+        fs.appendFileSync(checkpointFile, '\n', 'utf-8');
+      }
+    }
+  }
+
   // Stream de escritura incremental (append-only) para el checkpoint .jsonl
   const cpFd = fs.openSync(checkpointFile, 'a');
   let stopping = false;
@@ -674,7 +691,21 @@ async function main() {
   console.log('========================================================\n');
 }
 
-main().catch(err => {
-  console.error('\nError fatal:', err);
-  process.exit(1);
-});
+module.exports = {
+  parseArgs,
+  discoverPostJsonFiles,
+  extractCommentMediaUrls,
+  flattenCommentTree,
+  streamJsonArrayObjects,
+  migrateLegacyCheckpoint,
+  loadJsonlCheckpointIds,
+  convertJsonlToJsonArrayStream,
+  main
+};
+
+if (require.main === module) {
+  main().catch(err => {
+    console.error('\nError fatal:', err);
+    process.exit(1);
+  });
+}

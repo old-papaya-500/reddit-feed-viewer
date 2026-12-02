@@ -202,7 +202,62 @@ function buildTimeShards(startUnix, endUnix, shardMode = 'mes') {
   return shards;
 }
 
-async function fetchWithAdaptiveRetry(url, workerId, maxRetries = 10) {
+function extractErrorReason(rawText, maxLen = 180) {
+  if (!rawText) return '';
+  const trimmed = String(rawText).trim();
+  if (!trimmed) return '';
+  let detail = '';
+  try {
+    const parsed = JSON.parse(trimmed);
+    const candidate = parsed && (parsed.error ?? parsed.message ?? parsed.detail);
+    if (typeof candidate === 'string') {
+      detail = candidate;
+    } else if (candidate !== undefined && candidate !== null) {
+      detail = JSON.stringify(candidate);
+    }
+  } catch (_) {}
+  if (!detail) detail = trimmed;
+  detail = detail.replace(/\s+/g, ' ').trim();
+  if (detail.length > maxLen) {
+    return detail.slice(0, maxLen - 3) + '...';
+  }
+  return detail;
+}
+
+function isPermanent422(reason) {
+  if (!reason) return false;
+  const text = String(reason);
+  // Sobrecarga, timeout interno o rate limit de Arctic Shift -> transitorio (reintentable)
+  if (/\b(timeout|timed?\s*out|overload(?:ed)?|busy|rate\s*limit|too\s*many|try\s*again|temporar(?:y|ily)|statement\s*timeout|deadlock|unavailable|connection)\b/i.test(text)) {
+    return false;
+  }
+  // Errores explícitos de validación o parámetros -> permanente (no reintentar)
+  if (/\b(invalid|validation|unprocessable\s+parameter|bad\s+parameter|unknown\s+parameter|unexpected\s+parameter|missing\s+required|must\s+be|out\s+of\s+range|cannot\s+be|not\s+allowed|malformed|greater\s+than|less\s+than)\b/i.test(text)) {
+    return true;
+  }
+  return false;
+}
+
+function parseRetryAfterSeconds(headerValue, maxSec = 120) {
+  if (headerValue === null || headerValue === undefined) return null;
+  const raw = String(headerValue).trim();
+  if (!raw) return null;
+  if (/^\d+(\.\d+)?$/.test(raw)) {
+    const sec = Math.ceil(Number(raw));
+    if (sec > 0) return Math.min(sec, maxSec);
+    return null;
+  }
+  const targetMs = Date.parse(raw);
+  if (Number.isFinite(targetMs)) {
+    const diffSec = Math.ceil((targetMs - Date.now()) / 1000);
+    if (diffSec > 0) return Math.min(diffSec, maxSec);
+  }
+  return null;
+}
+
+async function fetchWithAdaptiveRetry(url, workerId, maxRetries = 10, shardLabel = '') {
+  const tag = shardLabel ? `[Hilo ${workerId}][${shardLabel}]` : `[Hilo ${workerId}]`;
+
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     // Respetar enfriamiento global si otro worker detectó 422/429
     const now = Date.now();
@@ -215,19 +270,37 @@ async function fetchWithAdaptiveRetry(url, workerId, maxRetries = 10) {
       if (res.status === 200) {
         return await res.json();
       }
+
+      let rawBody = '';
+      try {
+        rawBody = await res.text();
+      } catch (_) {}
+      const reason = extractErrorReason(rawBody);
+      const reasonSuffix = reason ? ` — ${reason}` : '';
+
+      if (res.status === 422 && isPermanent422(reason)) {
+        console.warn(`  ${tag}[HTTP 422] Error de parámetros/validación no recuperable${reasonSuffix}`);
+        return null;
+      }
+
       if (res.status === 422 || res.status === 429 || res.status >= 500) {
-        const waitSec = Math.min(attempt * 8, 60);
+        const retryAfterHeader = res.headers && typeof res.headers.get === 'function'
+          ? res.headers.get('retry-after')
+          : null;
+        const retryAfterSec = parseRetryAfterSeconds(retryAfterHeader);
+        const waitSec = retryAfterSec !== null ? retryAfterSec : Math.min(attempt * 8, 60);
+        const retrySource = retryAfterSec !== null ? ' (Retry-After)' : '';
         // Propagar enfriamiento suave compartido al resto de los workers
         globalPauseUntil = Math.max(globalPauseUntil, Date.now() + Math.min(waitSec, 20) * 1000);
-        console.warn(`  [Hilo ${workerId}][HTTP ${res.status}] Enfriando ${waitSec}s (intento ${attempt}/${maxRetries})...`);
+        console.warn(`  ${tag}[HTTP ${res.status}] Enfriando ${waitSec}s${retrySource} (intento ${attempt}/${maxRetries})${reasonSuffix}`);
         await sleep(waitSec * 1000);
         continue;
       }
-      console.warn(`  [Hilo ${workerId}][HTTP ${res.status}] Error no recuperable.`);
+      console.warn(`  ${tag}[HTTP ${res.status}] Error no recuperable${reasonSuffix}`);
       return null;
     } catch (err) {
       const waitSec = Math.min(attempt * 6, 45);
-      console.warn(`  [Hilo ${workerId}][Red: ${err.message}] Reintentando en ${waitSec}s...`);
+      console.warn(`  ${tag}[Red: ${err.message}] Reintentando en ${waitSec}s...`);
       await sleep(waitSec * 1000);
     }
   }
@@ -549,8 +622,8 @@ async function main() {
     while (!stopping && cursor < shard.endUnix) {
       batches++;
       totalRequests++;
-      const url = `https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=${subreddit}&after=${cursor}&before=${shard.endUnix + 1}&sort=asc&limit=100`;
-      const json = await fetchWithAdaptiveRetry(url, workerId);
+      const url = `https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=${encodeURIComponent(subreddit)}&after=${cursor}&before=${shard.endUnix + 1}&sort=asc&limit=100`;
+      const json = await fetchWithAdaptiveRetry(url, workerId, 10, shard.label);
 
       if (!json || !Array.isArray(json.data) || json.data.length === 0) {
         break;
@@ -650,7 +723,24 @@ async function main() {
   console.log('========================================================\n');
 }
 
-main().catch(err => {
-  console.error('\nError fatal:', err);
-  process.exit(1);
-});
+module.exports = {
+  parseArtToUnix,
+  normalizeText,
+  parseArgs,
+  isValidDateStr,
+  normalizeShardMode,
+  buildTimeShards,
+  extractErrorReason,
+  isPermanent422,
+  parseRetryAfterSeconds,
+  escapeCsv,
+  mergeShardsStreaming,
+  main
+};
+
+if (require.main === module) {
+  main().catch(err => {
+    console.error('\nError fatal:', err);
+    process.exit(1);
+  });
+}

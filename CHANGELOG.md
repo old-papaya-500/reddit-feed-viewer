@@ -4,6 +4,29 @@ Todos los cambios relevantes de **Reddit Archiver & Feed Viewer** se documentan 
 
 ---
 
+## [1.3.0] — 2026-12-02
+
+### Agregado
+- **Sección `🕒 Actividad ▾` con Vista Diaria y Vista por Calendario (`viewer/activity.js`, `viewer/index.html`, `viewer/app.js`, `viewer/styles.css`, `viewer/faq.js`, `Documentation/GUIA_ACTIVIDAD.md`, `tests/test_activity_engine.js`):**
+  - **`🕒 Vista diaria`:** doble mapa de calor semanal `7 días × 24 horas` en **Hora Argentina (`ART UTC-3`)** apilado para *Publicaciones* y *Comentarios*, con pre-indexación compacta (`Uint32Array(168)` por comunidad), totales marginales (`Σ Día`, `Σ Hora`), escala relativa `min(>0)..max`, switch **`123 Mostrar valores`** persistente y detección automática de franjas circulares de 3 horas más/menos activas (excluyendo bots utilitarios conocidos y preservando cuentas `[deleted]`).
+  - **`📅 Vista por calendario`:** mapa de calor histórico por fecha natural (`YYYY-MM-DD`) con adaptación automática entre tarjetas mensuales grandes (`Mes Año` cuando el período abarca `< 365` días) y bloques anuales de 12 mini-meses (`Año` cuando abarca `≥ 365` días), más toggles independientes de **`📝 Publicaciones`** y **`💬 Comentarios`** que exhiben ambos conteos separados por barra (`posts/comentarios`) cuando están activos simultáneamente.
+  - **Barra de filtros híbrida:** hereda automáticamente las comunidades y fechas al generar el Feed, permite explorar libremente sin mutar el listado del Feed e incluye **`↺ Sincronizar con Feed`** y guía contextual en **`❓ Ayuda`**.
+- **Cancelación limpia de carga de archivos JSON pesados (`viewer/app.js`, `viewer/index.html`, `viewer/styles.css`, `tests/test_viewer_dom.js`):**
+  - Barra `<progress>` nativa y botón **`✕ Cancelar carga`** (también accionable con **`Esc`**) durante lectura en streaming (`>= 32 MB`), archivos medianos e indexación cooperativa en bloques.
+  - Staging atómico en `loadData()` para descartar lecturas abortadas sin residuos en memoria y conservar intacto cualquier dataset previamente cargado.
+- **Detección y visualización del rango de fechas disponible en el JSON (`viewer/app.js`, `viewer/index.html`, `viewer/styles.css`, `Documentation/GUIA_FEED.md`):**
+  - Cálculo automático en `loadData()` del primer y último post o comentario en **ART (`UTC-3`)**, indicador **`📅 Disponible en JSON`** en los Pasos 1 y 2 de `Armar Feed`, cotas `min`/`max` en los selectores `Desde`/`Hasta` y limpieza automática de fechas previas fuera de rango al cambiar de dataset.
+- **Suite ampliada de pruebas offline CLI y ejecución incremental `--changed` (`tests/`, `.github/workflows/ci.yml`):**
+  - Nuevas suites offline sin red (`tests/test_buscar.js`, `tests/test_scrapear_comentarios.js`, `tests/helpers/`) y ampliación de `tests/test_pipeline.js` cubriendo flags CLI, bordes, reanudación y modo interactivo.
+  - Modo `--changed` en `tests/run_all_tests.js` (y en PRs de GitHub Actions) con fallback seguro a corrida completa ante SHA nulo.
+- **Documentación (`README.md`):** sección de apoyo al proyecto con enlace a `https://tecito.app/old_papaya_500`.
+
+### Corregido
+- **Diagnóstico de respuestas `HTTP 422` y soporte de `Retry-After` en `buscar.js`:** clasificación entre sobrecarga/timeout transitorio (reintentable) vs. errores permanentes de validación de parámetros, respeto del encabezado `Retry-After` y codificación `encodeURIComponent` del subreddit consultado.
+- **Reanudación segura de checkpoints `.jsonl` en `scrapear_comentarios.js`:** verificación del último byte antes de abrir el descriptor *append-only* para insertar `\n` si una ejecución previa se interrumpió sin salto de línea final.
+
+---
+
 ## [1.2.0] — 2026-11-26
 
 ### Agregado

@@ -13,7 +13,7 @@ Podés abrir la ficha de cualquier usuario identificado desde distintos puntos d
 *(Nota: las cuentas anónimas `[deleted]` / `[removed]` conservan sus aportes dentro del Feed y los árboles de comentarios para no perder contexto, pero no generan una ficha de perfil individual).*
 
 ### Barra Superior de Navegación del Perfil
-- **`← Volver al Feed` inteligente:** conserva tu punto de origen —incluso si saltaste de un perfil a otro en cadena— y restaura tu posición exacta de scroll al regresar al Feed.
+- **`← Volver` inteligente (`Volver al Feed` / `Volver a Actividad`):** conserva tu sección de origen —incluso si saltaste de un perfil a otro en cadena— y restaura tu posición exacta de scroll al regresar.
 - **`Abrir en Reddit ↗`:** enlace externo al perfil público `reddit.com/user/<usuario>/`.
 
 ---

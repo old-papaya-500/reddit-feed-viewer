@@ -3,6 +3,7 @@
  * Gestiona el modal #faqDialog sincronizado con README.md y Documentation/ para todas las pantallas:
  * - scraping: README.md (Suite CLI de extracción y consolidación en el modal Armar Feed)
  * - feed:     Documentation/GUIA_FEED.md
+ * - activity: Documentation/GUIA_ACTIVIDAD.md
  * - profile:  Documentation/GUIA_PERFILES.md
  */
 (function () {
@@ -184,7 +185,7 @@
           bodyHtml: renderTable(
             ['Control', 'Función principal', 'Detalles clave'],
             [
-              ['<strong>📁 Archivos ▾</strong>', '<code>📂 Cargar JSON</code> y <code>🗑️ Vaciar memoria</code>.', 'Lectura en streaming (<code>TextDecoderStream</code>) apta para cientos de MB sin congelar la pestaña.'],
+              ['<strong>📁 Archivos ▾</strong>', '<code>📂 Cargar JSON</code> y <code>🗑️ Vaciar memoria</code>.', 'Lectura en streaming (<code>TextDecoderStream</code>) apta para cientos de MB con botón <code>✕ Cancelar carga</code> (<code>Esc</code>) en tiempo real.'],
               ['<strong>🔍 Buscar post o usuario...</strong>', 'Omnibox dual de títulos y perfiles.', 'Texto + <code>Enter</code> filtra títulos del Feed; prefijo <code>u/</code> busca usuarios; vacío muestra los <strong>últimos 5 recientes</strong>.'],
               ['<strong>⚙️ Armar Feed</strong>', 'Reabre el configurador en 2 pasos.', 'Permite cambiar el JSON, elegir comunidades (<code>r/...</code>), fechas ART y orden inicial.'],
               ['<strong>🌐 Offline: OFF / ON</strong>', 'Modo Offline Estricto.', 'En <code>ON</code> bloquea cualquier petición externa (multimedia remoto o hidratación desde Arctic Shift).'],
@@ -196,8 +197,8 @@
           summary: '⚙️ Configurador en 2 pasos: Modal Armar Feed',
           bodyHtml: `
             <ul class="faq-list">
-              <li><strong>Paso 1 (Carga JSON):</strong> seleccioná <code>perfiles_usuarios.json</code> con <code>📂 Cargar JSON</code> (o consultá <code>❓ Cómo generar el JSON</code> si aún no corriste los scrapers). Al terminar la indexación verás el conteo de posts, perfiles y comentarios.</li>
-              <li><strong>Paso 2 (Filtros iniciales):</strong> se desbloquea tras cargar el archivo; permite marcar comunidades (<code>Todas</code> / <code>Ninguna</code>), acotar fechas <code>Desde</code> / <code>Hasta</code> en horario <strong>ART (UTC-3)</strong> y elegir el orden inicial.</li>
+              <li><strong>Paso 1 (Carga JSON):</strong> seleccioná <code>perfiles_usuarios.json</code> con <code>📂 Cargar JSON</code> (o consultá <code>❓ Cómo generar el JSON</code> si aún no corriste los scrapers). Si elegiste un archivo muy pesado por error, podés detenerlo al instante con <code>✕ Cancelar carga</code> (o <code>Esc</code>) en el modal de progreso. Al terminar la indexación verás el conteo de posts, perfiles, comentarios y el rango de fechas detectado.</li>
+              <li><strong>Paso 2 (Filtros iniciales):</strong> se desbloquea tras cargar el archivo; muestra automáticamente el <strong>rango de fechas disponible en el JSON</strong> (calculado entre el primer y el último post o comentario en <strong>ART UTC-3</strong>, acotando también los selectores de calendario), permite marcar comunidades (<code>Todas</code> / <code>Ninguna</code>), filtrar fechas <code>Desde</code> / <code>Hasta</code> y elegir el orden inicial.</li>
               <li><strong>Generación:</strong> presioná <code>▶ Generar Feed</code> para desplegar las publicaciones.</li>
             </ul>
           `
@@ -220,6 +221,79 @@
               <li><strong>Tarjetas del Feed:</strong> muestran autor clickeable (o <em><code>[deleted]</code></em> preservando el post), comunidad, flair, badge automático de medio (<code>🖼️ Imagen</code>, <code>🖼️ Galería</code>, <code>🎬 Video</code>, <code>🔗 Enlace externo</code>), fecha ART y score.</li>
               <li><strong>Modal de discusión:</strong> reconstruye el árbol jerárquico completo (<code>t3_</code> y <code>t1_</code>) ordenado por mayor score en cada nivel. Con <code>Offline: OFF</code> enriquece automáticamente textos, videos o galerías faltantes desde Arctic Shift.</li>
               <li><strong>Datasets en Modo Ligero (<code>--lite</code>):</strong> si los comentarios se extrajeron sin texto para ahorrar ~70% de disco, con <code>Offline: OFF</code> el visor hidrata bajo demanda los textos del post abierto en lotes de 100.</li>
+            </ul>
+          `
+        }
+      ]
+    },
+
+    activity: {
+      badge: 'Guía de Uso · Sección Actividad',
+      docRef: 'Documentation/GUIA_ACTIVIDAD.md',
+      title: '🕒 Guía de Uso — Actividad por Subreddit (Vista Diaria y Calendario)',
+      subtitle: 'Menú dual de análisis en Hora Argentina (ART UTC-3): matrices semanales 24h × 7d y mapa de calor por fecha natural mensual/anual.',
+      introHtml: `
+        <div class="faq-callout-title">💡 Dos vistas complementarias sobre la misma muestra filtrada</div>
+        <p>
+          El botón <strong><code>🕒 Actividad ▾</code></strong> en la barra superior permite alternar entre <strong>🕒 Vista diaria</strong> (dos matrices semanales de 168 franjas <code>Lun..Dom × 00..23h</code>) y <strong>📅 Vista por calendario</strong> (heatmap día por día sobre fechas naturales <code>YYYY-MM-DD</code>).
+          Ambas vistas incluyen las intervenciones reales del subreddit (incluyendo cuentas <code>[deleted]</code>), excluyen bots conocidos (<code>AutoModerator</code>, <code>Robo-TINA</code>, <code>CanillitaBot</code>, <code>empleadoEstatalBot</code>) y comparten la barra superior de filtros.
+        </p>
+      `,
+      items: [
+        {
+          defaultOpen: true,
+          summary: '🔄 Menú de vistas (Diaria vs. Calendario) y filtros híbridos compartidos',
+          bodyHtml: `
+            <ul class="faq-list">
+              <li><strong>Menú <code>🕒 Actividad ▾</code>:</strong> desplegá en la barra de navegación <strong>🕒 Vista diaria</strong> (patrón horario semanal 7×24) o <strong>📅 Vista por calendario</strong> (evolución histórica por fecha natural), conservando tus filtros activos al alternar.</li>
+              <li><strong>Herencia automática inicial:</strong> cada vez que generás una vista en <strong><code>⚙️ Armar Feed</code></strong>, Actividad adopta esas mismas comunidades y rango de fechas.</li>
+              <li><strong>Selector múltiple de comunidades (<code>Todas</code> / <code>Ninguna</code>) y <code>Desde / Hasta</code> (ART UTC-3):</strong> permiten explorar libremente sin alterar el Feed; el botón <strong><code>↺ Sincronizar con Feed</code></strong> restaura el alcance del Feed en un clic.</li>
+            </ul>
+          `
+        },
+        {
+          summary: '📅 Vista por calendario: tarjetas Mes-Año (< 1 año), bloques Año (≥ 1 año) y toggles',
+          bodyHtml: `
+            <ul class="faq-list">
+              <li><strong>Adaptación automática del calendario:</strong> cuando el período abarca <strong>menos de un año</strong> (<code>&lt; 365</code> días), dibuja tarjetas mensuales grandes tituladas <strong><code>Mes Año</code></strong> con encabezados <code>Lun..Dom</code>; cuando abarca <strong>un año o más</strong> (<code>≥ 365</code> días), agrupa almanaques completos de <strong>12 mini-meses (<code>Ene–Dic</code>)</strong> bajo el título <strong><code>Año</code></strong> en orden cronológico.</li>
+              <li><strong>Toggles independientes <code>📝 Publicaciones</code> y <code>💬 Comentarios</code>:</strong> si dejás solo Publicaciones muestra el conteo de posts (ej. <code>150</code>), si dejás solo Comentarios muestra el de comentarios (ej. <code>1000</code>), y cuando están ambos activos muestra ambos valores separados por barra sin sumarlos (ej. <code>150/1000</code>), impidiendo que los dos queden apagados.</li>
+              <li><strong>Escala relativa única del período:</strong> los niveles <code>1..4</code> se calculan sobre todo el rango filtrado visible para comparar qué meses o años concentraron los mayores picos históricos.</li>
+            </ul>
+          `
+        },
+        {
+          summary: '📊 Doble grilla apilada (Publicaciones vs. Comentarios) y Totales Marginales',
+          bodyHtml: `
+            <p class="faq-paragraph">
+              Ambos mapas de calor se muestran apilados verticalmente alineando las <strong>24 columnas horarias</strong> (<code>00</code> a <code>23</code>) para comparar de arriba hacia abajo cuándo se crean hilos nuevos frente a cuándo se concentran los debates:
+            </p>
+            <ul class="faq-list">
+              <li><strong>📝 Publicaciones (arriba):</strong> coloreada con el acento de posts del tema activo (<code>--post-accent</code>).</li>
+              <li><strong>💬 Comentarios (abajo):</strong> coloreada con el acento de comentarios (<code>--comment-accent</code>).</li>
+              <li><strong>Columna <code>Σ Día</code> (derecha) y fila <code>Σ Hora</code> (pie):</strong> suman los totales marginales por día de la semana y por cada hora del día, además del total general en la esquina inferior derecha.</li>
+            </ul>
+          `
+        },
+        {
+          summary: '🔥 Identificación de bandas más activas y menos activas',
+          bodyHtml: renderTable(
+            ['Indicador', 'Cómo se calcula', 'Utilidad analítica'],
+            [
+              ['<strong>🔥 Franja 3h más activa</strong>', 'Ventana circular continua de 3 horas (<code>h, h+1, h+2</code>, incluyendo cruces de medianoche como <code>23:00–02:00h</code>) con mayor suma semanal.', 'Identifica el bloque horario de máxima audiencia y participación del subreddit.'],
+              ['<strong>🌙 Franja 3h menos activa</strong>', 'Ventana circular continua de 3 horas con menor volumen acumulado en la semana.', 'Detecta la banda horaria de descanso o menor moderación/tráfico.'],
+              ['<strong>⬆️ Celda pico</strong>', 'Par puntual <code>(Día, Hora)</code> con el valor máximo de las 168 celdas (resaltada además con borde interno en la tabla).', 'Señala el momento exacto de mayor pico semanal.'],
+              ['<strong>⬇️ Valle / Cobertura</strong>', 'Si las 168 franjas tienen actividad <code>&gt; 0</code>, indica la celda mínima puntual; si existen ceros, informa cuántas franjas quedaron en <code>0</code> y cuál fue la menor celda activa.', 'Evita confundir ausencia de datos con valles de baja actividad.']
+            ]
+          )
+        },
+        {
+          summary: '🎨 Escala relativa min(>0)..max, switch "123 Mostrar valores" y lectura al pasar el cursor',
+          bodyHtml: `
+            <ul class="faq-list">
+              <li><strong>Nivel 0 exclusivo para cero exacto:</strong> una celda solo queda sin pintar cuando registra exactamente <code>0</code> eventos.</li>
+              <li><strong>Niveles 1..4 escalados entre mínimo (&gt; 0) y máximo:</strong> en subreddits grandes donde las 24 horas tienen tráfico, normalizar desde el mínimo positivo evita que toda la tabla se pinte oscura y permite distinguir con nitidez los valles reales (nivel 1) frente a los picos (nivel 4).</li>
+              <li><strong>Switch <code>123 Mostrar valores</code>:</strong> muestra u oculta conteos abreviados (<code>42</code>, <code>1.3k</code>, <code>19k</code>) dentro de cada celda activa, guardando tu preferencia en <code>localStorage</code>.</li>
+              <li><strong>Inspección detallada:</strong> pasar el cursor sobre cualquier celda o total marginal muestra el conteo exacto, el <code>%</code> sobre el total y cuántas veces supera o queda por debajo del promedio horario semanal (<code>1/168</code>).</li>
             </ul>
           `
         }

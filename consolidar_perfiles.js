@@ -844,7 +844,19 @@ async function main() {
   console.log('========================================================\n');
 }
 
-main().catch(err => {
-  console.error('\nError fatal:', err);
-  process.exit(1);
-});
+module.exports = {
+  parseArtToUnix,
+  parseArgs,
+  extractSubreddit,
+  hashBucket,
+  streamJsonArray,
+  findJsonFiles,
+  main
+};
+
+if (require.main === module) {
+  main().catch(err => {
+    console.error('\nError fatal:', err);
+    process.exit(1);
+  });
+}
