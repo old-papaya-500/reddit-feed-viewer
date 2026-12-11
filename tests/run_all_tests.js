@@ -13,6 +13,7 @@ const ALL_SUITES = [
   'test_pipeline.js',
   'test_buscar.js',
   'test_scrapear_comentarios.js',
+  'test_descargar_media.js',
   'test_viewer_dom.js',
   'test_activity_engine.js'
 ];
@@ -102,6 +103,14 @@ function selectSuitesForFiles(changedFiles) {
       selected.add('test_pipeline.js');
     } else if (f === 'scrapear_comentarios.js' || f === 'tests/test_scrapear_comentarios.js') {
       selected.add('test_scrapear_comentarios.js');
+      selected.add('test_pipeline.js');
+    } else if (
+      f === 'descargar_media_post.js' ||
+      f === 'descargar_media_comments.js' ||
+      f === 'descargar_contenido.js' ||
+      f === 'tests/test_descargar_media.js'
+    ) {
+      selected.add('test_descargar_media.js');
       selected.add('test_pipeline.js');
     } else if (
       f === 'consolidar_perfiles.js' ||

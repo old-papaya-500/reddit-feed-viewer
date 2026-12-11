@@ -29,7 +29,7 @@ function collectJsFiles(dir) {
 
 test('Sintaxis válida (node --check) en todos los scripts .js de la suite y viewer/', () => {
   const jsFiles = collectJsFiles(RELEASE_DIR);
-  assert.ok(jsFiles.length >= 6, `Se esperaban al menos 6 archivos .js, encontrados: ${jsFiles.length}`);
+  assert.ok(jsFiles.length >= 9, `Se esperaban al menos 9 archivos .js, encontrados: ${jsFiles.length}`);
   for (const file of jsFiles) {
     execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
   }
@@ -43,7 +43,9 @@ test('Consolidación end-to-end (consolidar_perfiles.js + validar_json.js) sobre
   try {
     const inputs = [
       path.join(FIXTURES_DIR, 'mini_posts.json'),
-      path.join(FIXTURES_DIR, 'mini_comentarios.json')
+      path.join(FIXTURES_DIR, 'mini_comentarios.json'),
+      path.join(FIXTURES_DIR, 'mini_master.json'),
+      path.join(FIXTURES_DIR, 'mini_media_comments.json')
     ].join(',');
 
     execFileSync(process.execPath, [
@@ -75,6 +77,16 @@ test('Consolidación end-to-end (consolidar_perfiles.js + validar_json.js) sobre
 
     const csvText = fs.readFileSync(outCsv, 'utf-8');
     assert.equal(csvText.includes('[deleted]'), false, '[deleted] nunca debe aparecer en el CSV');
+
+    // Verificar fusión de master.json (p002) y media_comments.json (c009)
+    const bob = data.perfiles.find(p => p.es_anonimo !== true && p.usuario === 'bob');
+    const p002 = bob.timeline.find(t => t.id === 'p002');
+    assert.equal(p002.post_type, 'image');
+    assert.equal(p002.media_files[0].local_path, 'resultados/mini_dataset/media/imagenes/p002_atardecer.jpg');
+
+    const alice = data.perfiles.find(p => p.es_anonimo !== true && p.usuario === 'alice');
+    const c009 = alice.timeline.find(t => t.id === 'c009');
+    assert.equal(c009.media_files[0].local_path, 'resultados/mini_dataset/media/comentarios/p002_c009_1.jpg');
 
     // Verificar preservación de comentario modo ligero (--lite)
     const carol = data.perfiles.find(p => p.es_anonimo !== true && p.usuario === 'carol');
@@ -228,6 +240,7 @@ test('validar_json.js (CLI feliz, bordes y modo interactivo): --help, válido, v
 test('run_all_tests.js (unit): selección de suites según archivos modificados (--changed) y fallback de SHA nulo', async () => {
   assert.deepEqual(runner.selectSuitesForFiles(['README.md', 'CHANGELOG.md', 'Documentation/GUIA_FEED.md']), []);
   assert.deepEqual(runner.selectSuitesForFiles(['buscar.js']), ['test_pipeline.js', 'test_buscar.js']);
+  assert.deepEqual(runner.selectSuitesForFiles(['descargar_contenido.js']), ['test_pipeline.js', 'test_descargar_media.js']);
   assert.deepEqual(
     runner.selectSuitesForFiles(['viewer/styles.css']),
     ['test_pipeline.js', 'test_viewer_dom.js', 'test_activity_engine.js']

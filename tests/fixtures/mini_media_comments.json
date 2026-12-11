@@ -1,0 +1,17 @@
+[
+  {
+    "tipo": "comment_media",
+    "comment_id": "c009",
+    "post_id": "p002",
+    "author": "alice",
+    "media_base_dir": "resultados/mini_dataset",
+    "media_files": [
+      {
+        "filename": "p002_c009_1.jpg",
+        "local_path": "media/comentarios/p002_c009_1.jpg",
+        "original_url": "https://i.redd.it/comment_img_1.jpg",
+        "size_bytes": 45678
+      }
+    ]
+  }
+]

@@ -401,7 +401,7 @@ test('Módulo FAQ reutilizable (faq.js) y botón global Ayuda: cobertura de pant
   elementsById.get('feedBuilderFaqBtn').click();
   assert.equal(faqDialog.open, true);
   assert.equal(ctrl.getActiveSectionId(), 'scraping');
-  assert.equal(accordion.children.length, 5);
+  assert.equal(accordion.children.length, 6);
   assert.ok(docRefEl.textContent.includes('README.md'));
   ctrl.closeFaq();
 
@@ -750,4 +750,122 @@ test('Cancelación de carga de JSON: modal inicial, streaming >= 32 MB con Esc, 
   assert.equal(loadingActions.classList.contains('hidden'), true, 'Sin onCancel no debe mostrarse el botón Cancelar carga');
   assert.equal(windowObj.RedditLoadingModal.requestCancel(), false);
   windowObj.RedditLoadingModal.hide();
+});
+
+test('Nuevos órdenes del Feed: Más comentados (comments_desc) y Más polémicos (controversial_desc) + sincronización UI', async () => {
+  const html = fs.readFileSync(path.join(VIEWER_DIR, 'index.html'), 'utf-8');
+  const appCode = fs.readFileSync(path.join(VIEWER_DIR, 'app.js'), 'utf-8');
+
+  // 1. Verificar que index.html expone los 5 modos tanto en chips como en #feedSortSelect
+  const chipModes = Array.from(html.matchAll(/data-feed-sort="([^"]+)"/g), m => m[1]);
+  assert.deepEqual(
+    chipModes,
+    ['date_desc', 'date_asc', 'score_desc', 'comments_desc', 'controversial_desc'],
+    'Los chips de orden rápido del Feed deben incluir los 5 modos esperados'
+  );
+  const selectBlock = html.match(/<select[^>]*id="feedSortSelect"[^>]*>([\s\S]*?)<\/select>/);
+  assert.ok(selectBlock, 'Debe existir #feedSortSelect en index.html');
+  const selectModes = Array.from(selectBlock[1].matchAll(/<option\s+value="([^"]+)"/g), m => m[1]);
+  assert.deepEqual(
+    selectModes,
+    ['date_desc', 'date_asc', 'score_desc', 'comments_desc', 'controversial_desc'],
+    '#feedSortSelect debe incluir exactamente las mismas 5 opciones que los chips'
+  );
+
+  // 2. Instanciar DOM mockeado con los 5 chips reales de [data-feed-sort]
+  const instrumented = appCode.replace(
+    'initTheme();',
+    'window.__testHooks = { loadData, generateFeed, resortLoadedFeed, getPostCommentCount, getPostControversyRatio, compareFeedPosts }; initTheme();'
+  );
+  const { document, windowObj, elementsById } = createMockDom(html);
+  const mockChips = chipModes.map((mode, idx) => {
+    const btn = document.createElement('button');
+    btn.dataset.feedSort = mode;
+    if (idx === 0) {
+      btn.classList.add('active');
+      btn.setAttribute('aria-pressed', 'true');
+    } else {
+      btn.setAttribute('aria-pressed', 'false');
+    }
+    return btn;
+  });
+  document.querySelectorAll = (sel) => (sel === '[data-feed-sort]' ? mockChips : []);
+
+  const sandbox = {
+    window: windowObj,
+    document,
+    localStorage: windowObj.localStorage,
+    requestAnimationFrame: windowObj.requestAnimationFrame,
+    confirm: () => true,
+    alert: () => {},
+    fetch: async () => ({ ok: false }),
+    setTimeout, clearTimeout,
+    console, Map, Set, Array, Math, Date, Object, Number, String, Boolean, JSON, RegExp, Uint8Array, Uint32Array,
+    encodeURIComponent, parseInt, parseFloat, Promise
+  };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(instrumented, sandbox);
+
+  const hooks = windowObj.__testHooks;
+
+  await hooks.loadData({
+    perfiles: [
+      {
+        usuario: 'autor_test',
+        metricas: { subreddits_activos: ['argentina'] },
+        timeline: [
+          { tipo: 'post', id: 'p_viral',   subreddit: 'argentina', titulo: 'Post Viral',    score: 500, num_comments: 40, created_utc: 1770000200 },
+          { tipo: 'post', id: 'p_neg',     subreddit: 'argentina', titulo: 'Post Negativo', score: -4,  num_comments: 25, created_utc: 1770000300 },
+          { tipo: 'post', id: 'p_zero',    subreddit: 'argentina', titulo: 'Post Score 0',  score: 0,   num_comments: 10, created_utc: 1770000400 },
+          { tipo: 'post', id: 'p_tie_old', subreddit: 'argentina', titulo: 'Post Empate Viejo', score: 5, num_comments: 10, created_utc: 1770000100 },
+          { tipo: 'post', id: 'p_tie_new', subreddit: 'argentina', titulo: 'Post Empate Nuevo', score: 5, num_comments: 10, created_utc: 1770000500 },
+          { tipo: 'post', id: 'p_indexed', subreddit: 'argentina', titulo: 'Post Indexado', score: 10,  num_comments: 1,  created_utc: 1770000600 },
+          { tipo: 'comentario', id: 'c1', post_id: 'p_indexed', subreddit: 'argentina', created_utc: 1770000610, cuerpo: 'Uno' },
+          { tipo: 'comentario', id: 'c2', post_id: 'p_indexed', subreddit: 'argentina', created_utc: 1770000620, cuerpo: 'Dos' },
+          { tipo: 'comentario', id: 'c3', post_id: 'p_indexed', subreddit: 'argentina', created_utc: 1770000630, cuerpo: 'Tres' }
+        ]
+      }
+    ]
+  }, 'sort_modes.json');
+
+  const extractRenderedTitles = () =>
+    elementsById.get('feedItemsList').children.map(card => {
+      const m = card.innerHTML.match(/<h4[^>]*>([^<]+)<\/h4>/);
+      return m ? m[1] : '';
+    });
+
+  // Generar Feed inicial (date_desc)
+  elementsById.get('applyFeedBtn').click();
+  assert.equal(elementsById.get('feedItemsList').children.length, 6);
+
+  // 3. Clic en chip "Más comentados" (comments_desc)
+  const commentsChip = mockChips.find(b => b.dataset.feedSort === 'comments_desc');
+  commentsChip.click();
+  assert.equal(elementsById.get('feedSortSelect').value, 'comments_desc', 'El select debe sincronizarse al hacer clic en el chip comments_desc');
+  assert.equal(commentsChip.classList.contains('active'), true);
+  assert.equal(commentsChip.getAttribute('aria-pressed'), 'true');
+  assert.equal(mockChips.find(b => b.dataset.feedSort === 'date_desc').getAttribute('aria-pressed'), 'false');
+  assert.deepEqual(
+    extractRenderedTitles(),
+    ['Post Viral', 'Post Negativo', 'Post Empate Nuevo', 'Post Empate Viejo', 'Post Score 0', 'Post Indexado'],
+    'comments_desc debe ordenar por cantidad de comentarios desc, desempatando por score desc y fecha desc'
+  );
+
+  // Verificar que p_indexed usa los 3 comentarios reales de commentsByPostId (y no num_comments=1)
+  const pIndexed = windowObj.RedditFeedViewerAPI.getData().postById.get('p_indexed');
+  assert.equal(hooks.getPostCommentCount(pIndexed), 3);
+
+  // 4. Cambiar #feedSortSelect a "Más polémicos" (controversial_desc)
+  const feedSortSelect = elementsById.get('feedSortSelect');
+  feedSortSelect.value = 'controversial_desc';
+  feedSortSelect.dispatch('change');
+  const polemicChip = mockChips.find(b => b.dataset.feedSort === 'controversial_desc');
+  assert.equal(polemicChip.classList.contains('active'), true, 'El chip controversial_desc debe activarse al cambiar el select');
+  assert.equal(polemicChip.getAttribute('aria-pressed'), 'true');
+  assert.equal(commentsChip.getAttribute('aria-pressed'), 'false');
+  assert.deepEqual(
+    extractRenderedTitles(),
+    ['Post Score 0', 'Post Negativo', 'Post Empate Nuevo', 'Post Empate Viejo', 'Post Indexado', 'Post Viral'],
+    'controversial_desc debe ordenar por comentarios / (|score| + 1) desc, manejando score=0, negativos y desempates'
+  );
 });

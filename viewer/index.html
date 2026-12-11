@@ -200,9 +200,11 @@
               </span>
             </div>
             <div class="feed-sort-chips" role="group" aria-label="Orden del feed">
-              <button type="button" class="chip active" data-feed-sort="date_desc" title="Más recientes primero">▼ Fecha descendente</button>
-              <button type="button" class="chip" data-feed-sort="date_asc" title="Más antiguos primero">▲ Fecha ascendente</button>
-              <button type="button" class="chip" data-feed-sort="score_desc" title="Mayor puntaje primero">🔥 Mayor score</button>
+              <button type="button" class="chip active" data-feed-sort="date_desc" aria-pressed="true" title="Más recientes primero">▼ Fecha descendente</button>
+              <button type="button" class="chip" data-feed-sort="date_asc" aria-pressed="false" title="Más antiguos primero">▲ Fecha ascendente</button>
+              <button type="button" class="chip" data-feed-sort="score_desc" aria-pressed="false" title="Mayor puntaje primero">🔥 Mayor score</button>
+              <button type="button" class="chip" data-feed-sort="comments_desc" aria-pressed="false" title="Más comentarios primero">💬 Más comentados</button>
+              <button type="button" class="chip" data-feed-sort="controversial_desc" aria-pressed="false" title="Mayor ratio polémica: comentarios / (|score| + 1)">⚡ Más polémicos</button>
             </div>
           </div>
 
@@ -658,6 +660,8 @@
               <option value="date_desc" selected>▼ Más recientes primero</option>
               <option value="date_asc">▲ Más antiguos primero</option>
               <option value="score_desc">🔥 Mayor score</option>
+              <option value="comments_desc">💬 Más comentados</option>
+              <option value="controversial_desc">⚡ Más polémicos</option>
             </select>
           </div>
         </div>
