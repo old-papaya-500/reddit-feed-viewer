@@ -2120,11 +2120,7 @@
     });
 
     // Ordenamiento
-    postsList.sort((a, b) => {
-      if (sortMode === 'date_asc')   return (a.created_utc || 0) - (b.created_utc || 0);
-      if (sortMode === 'score_desc') return (b.score || 0)       - (a.score || 0);
-      return (b.created_utc || 0) - (a.created_utc || 0); // date_desc por defecto
-    });
+    postsList.sort((a, b) => compareFeedPosts(a, b, sortMode));
 
     feedItems = postsList;
     feedPage  = 0;
@@ -2155,12 +2151,56 @@
     renderFeedPage();
   }
 
+  function getPostCommentCount(it) {
+    if (!it) return 0;
+    const pid = it.id || it.post_id || '';
+    if (pid && commentsByPostId.has(pid)) {
+      return commentsByPostId.get(pid).length;
+    }
+    return Math.max(0, Number(it.num_comments) || 0);
+  }
+
+  function getPostControversyRatio(it) {
+    if (!it) return 0;
+    const comments = getPostCommentCount(it);
+    const score = Number(it.score) || 0;
+    return comments / (Math.abs(score) + 1);
+  }
+
+  function compareFeedPosts(a, b, sortMode) {
+    if (sortMode === 'date_asc') {
+      return (a.created_utc || 0) - (b.created_utc || 0);
+    }
+    if (sortMode === 'score_desc') {
+      const diff = (Number(b.score) || 0) - (Number(a.score) || 0);
+      if (diff !== 0) return diff;
+      return (b.created_utc || 0) - (a.created_utc || 0);
+    }
+    if (sortMode === 'comments_desc') {
+      const diff = getPostCommentCount(b) - getPostCommentCount(a);
+      if (diff !== 0) return diff;
+      const scoreDiff = (Number(b.score) || 0) - (Number(a.score) || 0);
+      if (scoreDiff !== 0) return scoreDiff;
+      return (b.created_utc || 0) - (a.created_utc || 0);
+    }
+    if (sortMode === 'controversial_desc') {
+      const diff = getPostControversyRatio(b) - getPostControversyRatio(a);
+      if (Math.abs(diff) > 1e-12) return diff > 0 ? 1 : -1;
+      const commentsDiff = getPostCommentCount(b) - getPostCommentCount(a);
+      if (commentsDiff !== 0) return commentsDiff;
+      return (b.created_utc || 0) - (a.created_utc || 0);
+    }
+    return (b.created_utc || 0) - (a.created_utc || 0); // date_desc por defecto
+  }
+
   function syncFeedSortUI(sortMode) {
     if (feedSortSelect && feedSortSelect.value !== sortMode) {
       feedSortSelect.value = sortMode;
     }
     feedSortChips.forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.feedSort === sortMode);
+      const isActive = btn.dataset.feedSort === sortMode;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     });
   }
 
@@ -2169,11 +2209,7 @@
     syncFeedSortUI(sortMode);
     if (!feedItems || feedItems.length === 0) return;
 
-    feedItems.sort((a, b) => {
-      if (sortMode === 'date_asc')   return (a.created_utc || 0) - (b.created_utc || 0);
-      if (sortMode === 'score_desc') return (b.score || 0)       - (a.score || 0);
-      return (b.created_utc || 0) - (a.created_utc || 0);
-    });
+    feedItems.sort((a, b) => compareFeedPosts(a, b, sortMode));
 
     feedPage = 0;
     feedItemsList.innerHTML = '';
@@ -2244,7 +2280,7 @@
     const isFeedActive = document.body.classList.contains('view-feed') &&
       feedItemsList && !feedItemsList.classList.contains('hidden');
     const cards = isFeedActive ? feedItemsList.children : null;
-    const isChronoSort = !feedSortSelect || feedSortSelect.value !== 'score_desc';
+    const isChronoSort = !feedSortSelect || feedSortSelect.value === 'date_desc' || feedSortSelect.value === 'date_asc';
 
     if (!isFeedActive || !isChronoSort || !cards || cards.length < 6) {
       hideFeedScrollDatePill();
@@ -2344,8 +2380,7 @@
     const author = it._author || it.author || '[deleted]';
     const isDeletedAuthor = author === '[deleted]' || author === '[removed]';
     const initial = isDeletedAuthor ? '?' : (author[0] || 'U').toUpperCase();
-    const pid = it.id || it.post_id || '';
-    const commentsForThisPost = pid && commentsByPostId.has(pid) ? commentsByPostId.get(pid).length : (it.num_comments || 0);
+    const commentsForThisPost = getPostCommentCount(it);
     const subLabel = it.subreddit ? `r/${it.subreddit}` : '';
     const mediaBadge = detectPostMediaBadge(it);
     const bodyText = it.cuerpo || it.selftext || '';

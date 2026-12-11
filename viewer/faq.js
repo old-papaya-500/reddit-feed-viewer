@@ -68,28 +68,28 @@
       badge: 'Suite CLI · Extracción y Consolidación',
       docRef: 'README.md',
       title: '🚀 Cómo generar perfiles_usuarios.json',
-      subtitle: 'Instructivo completo para extraer publicaciones y comentarios con la suite en Node.js puro (cero dependencias) y consolidar el JSON unificado para este visor.',
+      subtitle: 'Instructivo completo para extraer publicaciones, comentarios y multimedia (opcional) con la suite en Node.js puro (cero dependencias) y consolidar el JSON unificado para este visor.',
       introHtml: `
         <div class="faq-callout-title">💡 Resumen rápido antes de empezar</div>
         <p>
           Ejecutá los scripts desde una terminal ubicada en la carpeta raíz del proyecto (donde están <code>buscar.js</code> y <code>consolidar_perfiles.js</code>).
           Todos los scripts incluyen <strong>Modo Interactivo Asistido</strong> (corriéndolos sin argumentos) y <strong>Modo por Línea de Comandos (CLI)</strong>.
-          El archivo final que debés abrir con <strong>📂 Cargar JSON</strong> es el generado en el <strong>Paso 3</strong>:
+          El archivo final que debés abrir con <strong>📂 Cargar JSON</strong> es el generado en el <strong>Paso 4</strong>:
           <code>resultados/consolidados/perfiles_YYYYMMDD_HHMMSS/perfiles_usuarios.json</code>.
         </p>
       `,
       items: [
         {
           defaultOpen: true,
-          summary: '📋 Requisitos previos y flujo de trabajo en 3 etapas',
+          summary: '📋 Requisitos previos y flujo de trabajo en 4 etapas',
           bodyHtml: `
             <ul class="faq-list">
               <li><strong>Node.js 18 o superior</strong> recomendado (usa <code>fetch</code> y streams nativos).</li>
-              <li><strong>Conexión a Internet</strong> únicamente durante la extracción; el visor web funciona <strong>100% offline</strong>.</li>
+              <li><strong>Conexión a Internet</strong> únicamente durante la extracción y descarga de multimedia; el visor web funciona <strong>100% offline</strong>.</li>
               <li><strong>Sin instalación previa:</strong> no requiere <code>npm install</code>, librerías externas ni claves de API de Reddit.</li>
             </ul>
             ${renderCodeBlock('Verificar versión instalada de Node.js', 'node -v')}
-            <p class="faq-paragraph"><strong>Arquitectura desacoplada en 3 etapas (+ Visor):</strong></p>
+            <p class="faq-paragraph"><strong>Arquitectura desacoplada en 4 etapas (+ Visor):</strong></p>
             <div class="faq-pipeline-flow" role="list" aria-label="Etapas del flujo de trabajo">
               <div class="faq-pipeline-step" role="listitem">
                 <span class="faq-step-pill">1. buscar.js</span>
@@ -100,8 +100,12 @@
                 <span>Extrae en paralelo el árbol jerárquico completo de comentarios en <code>&lt;nombre&gt;_comentarios.json</code> (soporta modo <code>--lite</code>).</span>
               </div>
               <div class="faq-pipeline-step" role="listitem">
-                <span class="faq-step-pill faq-step-pill-highlight">3. consolidar_perfiles.js</span>
-                <span>Fusiona posts y comentarios en <code>resultados/consolidados/perfiles_YYYYMMDD_HHMMSS/perfiles_usuarios.json</code> (listo para cargar en el visor) + resumen <code>.csv</code>.</span>
+                <span class="faq-step-pill faq-step-pill-opt">3a / 3b. Multimedia (Opcional)</span>
+                <span><code>descargar_media_post.js</code> (imágenes, galerías, videos <code>.mp4</code> y <code>.md</code> → <code>master.json</code>) y <code>descargar_media_comments.js</code> (imágenes/GIFs en comentarios → <code>media_comments.json</code>).</span>
+              </div>
+              <div class="faq-pipeline-step" role="listitem">
+                <span class="faq-step-pill faq-step-pill-highlight">4. consolidar_perfiles.js</span>
+                <span>Fusiona posts, comentarios y multimedia en <code>resultados/consolidados/perfiles_YYYYMMDD_HHMMSS/perfiles_usuarios.json</code> (listo para cargar en el visor) + resumen <code>.csv</code>.</span>
               </div>
             </div>
           `
@@ -138,10 +142,31 @@
           `
         },
         {
-          summary: '3️⃣ Paso 3: Consolidación unificada para el Visor (consolidar_perfiles.js)',
+          summary: '3️⃣ Paso 3 (Opcional): Descarga concurrente de multimedia (posts y comentarios)',
           bodyHtml: `
             <p class="faq-paragraph">
-              Escanea los archivos <code>.json</code> del directorio (hasta profundidad 4, ignorando <code>consolidados/</code>, <code>backups/</code>, <code>viewer/</code>, <code>test/</code> y <code>tests/</code>), <strong>fusiona sin pérdida</strong> <code>posts.json</code> + <code>*_comentarios.json</code> y genera el archivo <code>perfiles_usuarios.json</code> listo para cargar en este visor.
+              El archivado físico de multimedia es <strong>100% opcional</strong> y está separado en dos procesos independientes (ambos con concurrencia en paralelo y pausa/reanudación automática con <code>Ctrl+C</code>):
+            </p>
+            <p class="faq-subhead">3a) Multimedia de Posts (<code>descargar_media_post.js</code>)</p>
+            <p class="faq-paragraph">
+              Descarga imágenes individuales, galerías completas y videos <code>.mp4</code> de los posts, guarda los posts de texto en <code>.md</code> y genera <code>descargas/&lt;dataset&gt;/master.json</code> (3 hilos por defecto, hasta 6; checkpoint cada 10 posts en <code>.&lt;nombre&gt;_descarga_posts_checkpoint.json</code>). <em>Nota: <code>descargar_contenido.js</code> se mantiene como alias retrocompatible.</em>
+            </p>
+            ${renderCodeBlock('Modo interactivo (multimedia de posts)', 'node descargar_media_post.js')}
+            ${renderCodeBlock('CLI en paralelo (hasta 6 hilos)', 'node descargar_media_post.js --input argentina_2026_01.json --concurrency 4')}
+
+            <p class="faq-subhead">3b) Imágenes y GIFs en Comentarios (<code>descargar_media_comments.js</code>)</p>
+            <p class="faq-paragraph">
+              Escanea un <code>*_comentarios.json</code>, descarga imágenes y GIFs embebidos en <code>descargas/&lt;dataset&gt;/media/comentarios/</code> y genera <code>media_comments.json</code> (4 hilos por defecto, hasta 8; checkpoint cada 20 comentarios en <code>.&lt;nombre&gt;_descarga_comments_checkpoint.json</code>).
+            </p>
+            ${renderCodeBlock('Modo interactivo (multimedia en comentarios)', 'node descargar_media_comments.js')}
+            ${renderCodeBlock('CLI en paralelo (hasta 8 hilos)', 'node descargar_media_comments.js --input argentina_2026_01_comentarios.json --concurrency 4')}
+          `
+        },
+        {
+          summary: '4️⃣ Paso 4: Consolidación unificada para el Visor (consolidar_perfiles.js)',
+          bodyHtml: `
+            <p class="faq-paragraph">
+              Escanea los archivos <code>.json</code> del directorio (hasta profundidad 4, ignorando <code>consolidados/</code>, <code>backups/</code>, <code>viewer/</code>, <code>test/</code> y <code>tests/</code>), <strong>fusiona sin pérdida</strong> <code>posts.json</code> + <code>*_comentarios.json</code> + <code>master.json</code> + <code>media_comments.json</code> y genera el archivo <code>perfiles_usuarios.json</code> listo para cargar en este visor.
             </p>
             <ul class="faq-list">
               <li><strong>Motor escalable multi-GB de baja RAM:</strong> lectura en streaming elemento a elemento + <strong>32 particiones temporales en disco</strong> (en <code>%TEMP%</code> con limpieza automática) y ensamblado final indexado por <em>byte-offset</em>, evitando errores <code>heap out of memory</code> en millones de comentarios.</li>
@@ -209,7 +234,7 @@
             <ul class="faq-list">
               <li><strong>Búsqueda multi-palabra sin tildes:</strong> escribir varios términos (ej. <code>dolar inflacion</code>) exige que todos figuren en el título (<em>AND</em>), ignora mayúsculas/tildes, resalta coincidencias en amarillo y activa el chip removible <code>🔍 Título: "..." ✕</code>.</li>
               <li><strong>Sugerencias contextuales:</strong> si tu Feed filtra ciertas comunidades, el desplegable del Omnibox restringe las sugerencias de usuarios a quienes participaron en esas comunidades.</li>
-              <li><strong>Reordenamiento instantáneo:</strong> los chips <code>▼ Fecha descendente</code>, <code>▲ Fecha ascendente</code> y <code>🔥 Mayor score</code> reordenan en memoria sin re-escanear el dataset.</li>
+              <li><strong>Reordenamiento instantáneo:</strong> los chips <code>▼ Fecha descendente</code>, <code>▲ Fecha ascendente</code>, <code>🔥 Mayor score</code>, <code>💬 Más comentados</code> y <code>⚡ Más polémicos</code> (ratio <code>comentarios / (|score| + 1)</code>) reordenan en memoria sin re-escanear el dataset y se mantienen sincronizados con <code>⚙️ Armar Feed</code>.</li>
               <li><strong>Paginación y píldora flotante:</strong> muestra bloques de <strong>50 posts por página</strong> y, al hacer scroll en orden cronológico, despliega una píldora lateral con <code>Mes Año</code> (estilo Google Photos).</li>
             </ul>
           `

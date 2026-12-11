@@ -1,0 +1,25 @@
+[
+  {
+    "id": "p002",
+    "title": "Foto del atardecer en Buenos Aires",
+    "author": "bob",
+    "created_utc": 1767628800,
+    "date_art": "05/01/2026, 01:00 p. m.",
+    "flair": "OC",
+    "score": 120,
+    "permalink": "https://www.reddit.com/r/argentina/comments/p002/atardecer/",
+    "original_url": "https://i.redd.it/test_sunset.jpg",
+    "post_type": "image",
+    "selftext": "",
+    "media_base_dir": "resultados/mini_dataset",
+    "text_file_path": null,
+    "media_files": [
+      {
+        "filename": "p002_atardecer.jpg",
+        "local_path": "media/imagenes/p002_atardecer.jpg",
+        "original_url": "https://i.redd.it/test_sunset.jpg",
+        "size_bytes": 123456
+      }
+    ]
+  }
+]

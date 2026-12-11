@@ -4,6 +4,24 @@ Todos los cambios relevantes de **Reddit Archiver & Feed Viewer** se documentan 
 
 ---
 
+## [1.4.0] — 2026-12-11
+
+### Agregado
+- **Herramientas opcionales de descarga concurrente de multimedia (`descargar_media_post.js`, `descargar_media_comments.js`, `descargar_contenido.js`, `Documentation/GUIA_MULTIMEDIA.md`):**
+  - **`descargar_media_post.js`:** descarga concurrente (`-c 3` por defecto, hasta `6` hilos) de imágenes individuales, galerías completas y videos `.mp4`, guardado de posts de texto en Markdown (`.md`), checkpoints automáticos cada 10 posts (`Ctrl+C` seguro) y generación de `master.json` + `resumen_descargas.json`.
+  - **`descargar_media_comments.js`:** escaneo en streaming de `*_comentarios.json` para descargar imágenes y GIFs embebidos en comentarios (`-c 4` por defecto, hasta `8` hilos), checkpoints cada 20 comentarios y generación de `media_comments.json`.
+  - **`descargar_contenido.js`:** alias retrocompatible hacia `descargar_media_post.js`.
+  - Integración automática de `master.json` y `media_comments.json` durante la consolidación con `consolidar_perfiles.js`.
+- **Nuevos criterios de ordenamiento en el Feed (`viewer/index.html`, `viewer/app.js`, `viewer/faq.js`, `Documentation/GUIA_FEED.md`, `tests/test_viewer_dom.js`):**
+  - **`💬 Más comentados` (`comments_desc`):** prioriza publicaciones por cantidad de comentarios (usando los comentarios indexados en memoria con respaldo en `num_comments`), desempatando por score y fecha.
+  - **`⚡ Más polémicos` (`controversial_desc`):** ordena por ratio de polémica `comentarios / (|score| + 1)` descendente, destacando hilos de alto debate respecto de su puntaje neto.
+  - Sincronización bidireccional con `aria-pressed` entre los chips rápidos del Feed y el selector `Ordenar por` de `⚙️ Armar Feed`, ocultando la píldora flotante de fecha en modos no cronológicos.
+- **Pruebas automatizadas y documentación (`tests/test_descargar_media.js`, `tests/fixtures/`, `tests/test_pipeline.js`, `tests/run_all_tests.js`, `README.md`, `viewer/faq.js`):**
+  - Suite offline completa para `descargar_media_post.js`, `descargar_media_comments.js` y `descargar_contenido.js` con fixtures `mini_master.json` y `mini_media_comments.json` integrados en el test end-to-end de consolidación y en el selector `--changed`.
+  - Actualización del flujo en 4 etapas en `README.md`, nueva guía `Documentation/GUIA_MULTIMEDIA.md` y Paso 3 (Opcional) incorporado al modal interactivo `❓ Cómo generar el JSON` (`viewer/faq.js`).
+
+---
+
 ## [1.3.0] — 2026-12-02
 
 ### Agregado

@@ -34,7 +34,7 @@ Al iniciar el visor sin datos en memoria se abre automáticamente el modal **`�
 2. **Paso 2 — Personalización previa (se desbloquea al cargar el JSON):**
    - **Comunidades:** lista de casillas con todas las comunidades detectadas (`r/...`) y la cantidad de publicaciones en cada una. Incluye accesos rápidos **`Todas`** y **`Ninguna`**.
    - **Rango de fechas (ART, UTC-3):** muestra automáticamente la etiqueta **`📅 Disponible en JSON: DD/MM/AAAA al DD/MM/AAAA`** (calculada sobre el primer y último post o comentario en Hora Argentina) y configura los límites `min`/`max` en los selectores **`Desde`** (`00:00:00 ART`) y **`Hasta`** (`23:59:59 ART`), más **`✕ Limpiar fechas`**.
-   - **Ordenar por:** define el criterio inicial (`▼ Más recientes primero`, `▲ Más antiguos primero` o `🔥 Mayor score`).
+   - **Ordenar por:** define el criterio inicial (`▼ Más recientes primero`, `▲ Más antiguos primero`, `🔥 Mayor score`, `💬 Más comentados` o `⚡ Más polémicos`).
 3. **Generación:** al presionar **`▶ Generar Feed`**, se cierra el modal y se renderiza la vista principal centrada. *(Nota: antes de generar el primer Feed, `Esc` y el clic fuera están bloqueados para guiar el flujo inicial; luego quedan habilitados).*
 
 ---
@@ -49,7 +49,9 @@ Una vez generado el Feed, la barra superior de resultados muestra:
   - **`▼ Fecha descendente`:** publicaciones más recientes arriba.
   - **`▲ Fecha ascendente`:** orden cronológico desde el inicio del período.
   - **`🔥 Mayor score`:** publicaciones con más votos netos arriba.
-  *(Cambiar entre estos chips reordena en memoria de forma inmediata sin volver a escanear todo el dataset).*
+  - **`💬 Más comentados`:** publicaciones con mayor cantidad de comentarios arriba (usa los comentarios indexados en memoria y cae a `num_comments` si no fueron descargados, desempatando por score y fecha).
+  - **`⚡ Más polémicos`:** ordena por ratio de polémica `comentarios / (|score| + 1)` descendente, destacando debates con alta discusión respecto de su puntaje neto (desempata por cantidad de comentarios y fecha).
+  *(Cambiar entre estos chips reordena en memoria de forma inmediata sin volver a escanear todo el dataset y mantiene sincronizado el selector `Ordenar por` de `⚙️ Armar Feed`).*
 
 ### 3.2 Cómo funciona el Buscador por Título y Usuarios (Omnibox)
 - **Coincidencia multi-palabra sin tildes:** si escribís varias palabras (ej. `dolar inflacion`), el Feed exige que **todas** aparezcan en el título (*lógica AND*), ignorando mayúsculas, minúsculas y tildes (`dólar` coincide con `dolar`), y resalta cada término en amarillo sobre los títulos.
@@ -79,7 +81,7 @@ Al abrir una publicación se despliega un diálogo con tres bloques principales:
 
 1. **Cuerpo completo y Multimedia:**
    - Muestra el texto íntegro de la publicación, imágenes individuales, grillas de **galerías completas**, reproductor de **video `.mp4`** o tarjeta de enlace externo.
-   - Si el dataset original no incluía el cuerpo, galería o URL de video y el visor está en **`🌐 Offline: OFF`**, consulta automáticamente a Arctic Shift en segundo plano para enriquecer la vista. En **`📴 Offline: ON`**, bloquea toda carga remota y ofrece únicamente el enlace manual saliente.
+   - Si el dataset original no incluía el cuerpo, galería o URL de video y el visor está en **`🌐 Offline: OFF`**, consulta automáticamente a Arctic Shift en segundo plano para enriquecer la vista. En **`📴 Offline: ON`**, bloquea toda carga remota y ofrece únicamente el enlace manual saliente. *(Si querés archivar multimedia localmente antes de consolidar, consultá [`Documentation/GUIA_MULTIMEDIA.md`](GUIA_MULTIMEDIA.md)).*
 2. **Árbol Jerárquico de Comentarios (`💬 Árbol de Comentarios`):**
    - Reconstruye recursivamente los hilos anidados conectando comentarios raíz (`t3_`) y respuestas a otros comentarios (`t1_`), ordenando cada nivel por **mayor score** (y desempate cronológico).
    - Cada comentario permite hacer clic en **`u/autor`** para saltar a su perfil o abrir ese comentario puntual en Reddit (`Ver en Reddit ↗`).
