@@ -4,9 +4,10 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
+const { runViewerAppInSandbox } = require('./helpers/viewer_test_utils');
+
 const VIEWER_DIR = path.resolve(__dirname, '..', 'viewer');
 const ACTIVITY_JS = path.join(VIEWER_DIR, 'activity.js');
-const APP_JS = path.join(VIEWER_DIR, 'app.js');
 const INDEX_HTML = path.join(VIEWER_DIR, 'index.html');
 const MINI_PERFILES = path.join(__dirname, 'fixtures', 'mini_perfiles.json');
 
@@ -26,11 +27,6 @@ function loadActivityEngine() {
 
 function createLightweightAppSandbox() {
   const html = fs.readFileSync(INDEX_HTML, 'utf-8');
-  const appCode = fs.readFileSync(APP_JS, 'utf-8');
-  const instrumented = appCode.replace(
-    'initTheme();',
-    'window.__testHooks = { loadData, clearMemory }; initTheme();'
-  );
 
   const elementsById = new Map();
   function createEl(tag = 'div', id = '') {
@@ -113,7 +109,7 @@ function createLightweightAppSandbox() {
     Uint8Array, Uint32Array, encodeURIComponent, parseInt, parseFloat, Promise
   };
   sandbox.globalThis = sandbox;
-  vm.runInNewContext(instrumented, sandbox);
+  runViewerAppInSandbox(sandbox, html);
   return windowObj;
 }
 

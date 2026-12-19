@@ -1,0 +1,657 @@
+/* ==========================================================================
+   3. SECCIÓN 1: FEED BUILDER - Controles y Área Principal del Feed
+   ========================================================================== */
+
+.feed-layout {
+  flex: 1;
+  display: block;
+  min-height: 0;
+}
+
+.sidebar-block {
+  padding: 0.68rem 1rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.sidebar-block:last-child {
+  border-bottom: none;
+}
+
+.sidebar-block-title {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--text-main);
+  margin-bottom: 0.2rem;
+}
+
+.sidebar-block-desc {
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.sidebar-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.35rem;
+}
+
+.sidebar-block-header .sidebar-block-label {
+  margin-bottom: 0;
+}
+
+.sidebar-block-label {
+  font-size: 0.73rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 0.4rem;
+  display: block;
+}
+
+.sidebar-block-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+/* Botón link sin decoración */
+.link-btn {
+  background: none;
+  border: none;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--primary);
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+}
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+.link-btn-sep {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+}
+
+.mt-sm {
+  margin-top: 0.45rem;
+}
+
+/* Lista de checkboxes de subreddits */
+.sub-checkbox-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  max-height: 145px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-color) transparent;
+}
+
+.sidebar-empty-hint {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.sub-checkbox-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.28rem 0.4rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color 0.1s;
+}
+
+.sub-checkbox-item:hover {
+  background-color: var(--bg-surface);
+}
+
+.sub-checkbox-item input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.sub-checkbox-item label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-main);
+  cursor: pointer;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sub-checkbox-count {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+/* Campos de fecha compactos */
+.feed-date-range-available {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+  margin: 0 0 0.55rem;
+  padding: 0.36rem 0.58rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-surface);
+  font-size: 0.76rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.feed-date-range-available.has-range {
+  border-color: color-mix(in srgb, var(--primary) 34%, var(--border-color));
+  background-color: color-mix(in srgb, var(--primary) 8%, var(--bg-surface));
+  color: var(--text-main);
+}
+
+.feed-date-range-available strong {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+}
+
+.date-range-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+}
+
+.date-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.date-field label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.date-input {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  color: var(--text-main);
+  font-size: 0.78rem;
+  padding: 0.35rem 0.45rem;
+  width: 100%;
+  outline: none;
+}
+
+.date-input:focus-visible {
+  border-color: var(--primary);
+}
+
+mark.title-highlight {
+  background-color: light-dark(#fef08a, #713f12);
+  color: light-dark(#1c1c1c, #fef9c3);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+/* Select del sidebar / modal de feed */
+.sidebar-select {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  color: var(--text-main);
+  font-size: 0.85rem;
+  padding: 0.4rem 0.6rem;
+  width: 100%;
+  outline: none;
+}
+.sidebar-select:focus-visible {
+  border-color: var(--primary);
+}
+
+.btn-full {
+  width: 100%;
+  justify-content: center;
+}
+
+.feed-counter-badge {
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-full);
+  padding: 0.25rem 0.7rem;
+}
+
+.feed-counter-badge span {
+  color: var(--primary);
+  font-size: 0.95rem;
+}
+
+/* Panel del feed resultante */
+.feed-main-area {
+  padding: 1.25rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+/* Estado vacío del feed */
+.feed-empty-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 4rem 2rem;
+  color: var(--text-muted);
+  gap: 0.75rem;
+}
+
+.feed-empty-icon {
+  font-size: 3rem;
+  margin-bottom: 0.5rem;
+}
+
+.feed-empty-state h2 {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.feed-empty-state p {
+  font-size: 0.9rem;
+  max-width: 480px;
+}
+
+/* Encabezado de cada ítem del feed – atribución de autor */
+.feed-item-author {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-bottom: 0.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.feed-item-author-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  font-size: 0.7rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Paginación */
+.feed-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1rem 0;
+}
+
+.feed-pagination-info {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+/* ==========================================================================
+   14. INDICADOR FLOTANTE DE MES Y AÑO EN SCROLL DEL FEED (ESTILO GOOGLE PHOTOS)
+   ========================================================================== */
+.feed-scroll-date-pill {
+  position: fixed;
+  right: 20px;
+  top: 88px;
+  z-index: var(--z-sticky-pill);
+  pointer-events: none;
+  user-select: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 9999px;
+  background-color: light-dark(rgba(20, 24, 30, 0.92), rgba(241, 245, 249, 0.95));
+  color: light-dark(#ffffff, #0f172a);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  border: 1px solid light-dark(rgba(255, 255, 255, 0.12), rgba(15, 23, 42, 0.14));
+  opacity: 0;
+  transform: translateX(12px);
+  transition: opacity 0.22s ease, transform 0.22s ease;
+  will-change: top, opacity, transform;
+}
+
+.feed-scroll-date-pill::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--primary);
+  flex-shrink: 0;
+}
+
+.feed-scroll-date-pill::after {
+  content: "";
+  position: absolute;
+  right: -5px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  background-color: inherit;
+  transform: translateY(-50%) rotate(45deg);
+  border-radius: 1px;
+}
+
+.feed-scroll-date-pill.is-visible {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* Barra rápida de ordenamiento sobre el Feed cargado */
+.feed-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.85rem;
+  padding: 0.55rem 0.9rem;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+.feed-toolbar-count {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.feed-sort-chips {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.toolbar-sep {
+  width: 1px;
+  height: 20px;
+  background-color: var(--border-color);
+  margin: 0 0.2rem;
+}
+
+.timeline-controls-bar.feed-toolbar {
+  margin-bottom: 1rem;
+  padding: 0.6rem 0.95rem;
+}
+
+.timeline-controls-bar.feed-toolbar .timeline-title-wrap h3 {
+  font-size: 0.95rem;
+  margin: 0;
+}
+
+/* ==========================================================================
+   15. MODAL AMPLIO DE ARMADO DE FEED + LAYOUT CENTRADO SIN BARRA LATERAL
+   ========================================================================== */
+.feed-layout.feed-layout-centered {
+  display: block;
+  min-height: calc(100vh - 110px);
+}
+
+.feed-main-area.feed-main-centered {
+  width: 90%;
+  max-width: none;
+  margin: 0 auto;
+  padding: 1.35rem 0 3rem;
+}
+
+/* Chip de búsqueda activa por título en la barra del Feed */
+.feed-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.feed-active-search-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.22rem 0.6rem;
+  border-radius: 9999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background-color: color-mix(in srgb, var(--primary) 16%, var(--bg-surface));
+  color: var(--text-main);
+  border: 1px solid color-mix(in srgb, var(--primary) 40%, var(--border-color));
+}
+
+.chip-clear-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 0.78rem;
+  padding: 0 0.15rem;
+  line-height: 1;
+}
+
+.chip-clear-btn:hover {
+  color: var(--text-main);
+}
+
+dialog.feed-builder-dialog {
+  width: min(780px, 94vw);
+  max-height: 90vh;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg, 14px);
+  background-color: var(--bg-card);
+  color: var(--text-main);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+dialog.feed-builder-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.feed-builder-dialog::backdrop {
+  background: rgba(10, 14, 22, 0.72);
+  backdrop-filter: blur(5px);
+}
+
+.feed-builder-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.15rem 1.4rem;
+  border-bottom: 1px solid var(--border-color);
+  background-color: var(--bg-surface);
+}
+
+.feed-builder-header h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.feed-builder-subtitle {
+  margin: 0.25rem 0 0;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.feed-builder-filebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 1rem 1.4rem;
+  background-color: color-mix(in srgb, var(--primary) 8%, var(--bg-card));
+  border-bottom: 1px solid var(--border-color);
+}
+
+.feed-builder-filebar.is-loaded {
+  background-color: color-mix(in srgb, #10b981 10%, var(--bg-card));
+}
+
+.feed-builder-fileinfo {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.feed-builder-fileactions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.feed-builder-step-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background-color: var(--primary);
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.feed-builder-filebar.is-loaded .feed-builder-step-badge {
+  background-color: #10b981;
+}
+
+.feed-builder-filehint {
+  margin: 0.15rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.feed-builder-fieldset {
+  border: none;
+  margin: 0;
+  padding: 1.2rem 1.4rem;
+  overflow-y: auto;
+  flex: 1;
+  transition: opacity 0.25s ease, filter 0.25s ease;
+}
+
+.feed-builder-fieldset:disabled {
+  opacity: 0.38;
+  filter: grayscale(0.55);
+  pointer-events: none;
+  user-select: none;
+}
+
+.feed-builder-step-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+
+.feed-builder-step-label {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.feed-builder-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 1.4rem;
+  align-items: start;
+}
+
+.feed-builder-col-right {
+  display: flex;
+  flex-direction: column;
+  gap: 1.05rem;
+}
+
+.feed-builder-sublist {
+  max-height: 245px;
+  min-height: 150px;
+  overflow-y: auto;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+}
+
+.feed-builder-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.95rem 1.4rem;
+  border-top: 1px solid var(--border-color);
+  background-color: var(--bg-surface);
+}
+
+.feed-builder-footer-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.feed-builder-footer .btn-primary {
+  padding: 0.62rem 1.45rem;
+  font-size: 0.92rem;
+}
+
+.feed-builder-footer .btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 700px) {
+  .feed-builder-grid {
+    grid-template-columns: 1fr;
+  }
+}

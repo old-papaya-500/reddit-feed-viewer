@@ -1,0 +1,209 @@
+/* ==========================================================================
+   12. ALTERNATIVAS DE DISEÑO (Colores + Tipografías)
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   ALTERNATIVA 1: 📰 EDITORIAL / PERIODISMO DE DATOS
+   Papel cálido + Tinta carbón + Serif clásica en títulos + Terracota / Azul Pizarra
+   -------------------------------------------------------------------------- */
+html[data-style="editorial"] {
+  --primary-light: #b91c1c;
+  --primary-dark: #f97316;
+  --primary: light-dark(var(--primary-light), var(--primary-dark));
+  --primary-hover: light-dark(#991b1b, #fb923c);
+
+  --bg-app-light: #f6f2eb;
+  --bg-app-dark: #141210;
+  --bg-app: light-dark(var(--bg-app-light), var(--bg-app-dark));
+
+  --bg-card-light: #fffdf9;
+  --bg-card-dark: #1d1a17;
+  --bg-card: light-dark(var(--bg-card-light), var(--bg-card-dark));
+
+  --bg-surface-light: #efeae0;
+  --bg-surface-dark: #27231e;
+  --bg-surface: light-dark(var(--bg-surface-light), var(--bg-surface-dark));
+
+  --border-light: #dfd7c8;
+  --border-dark: #38322b;
+  --border-color: light-dark(var(--border-light), var(--border-dark));
+
+  --text-main-light: #1e1b18;
+  --text-main-dark: #ede6da;
+  --text-main: light-dark(var(--text-main-light), var(--text-main-dark));
+
+  --text-muted-light: #6b6257;
+  --text-muted-dark: #a69c8e;
+  --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+
+  --accent-score: light-dark(#b91c1c, #f97316);
+  --post-accent: light-dark(#b91c1c, #f97316);
+  --post-bg-light: #fffdf9;
+  --post-bg-dark: #1d1a17;
+  --post-badge-bg: light-dark(#fee2e2, #3b1d12);
+  --post-badge-color: light-dark(#991b1b, #fdba74);
+
+  --comment-accent: light-dark(#1d4ed8, #60a5fa);
+  --comment-bg-light: #f8f6f1;
+  --comment-bg-dark: #181716;
+  --comment-badge-bg: light-dark(#dbeafe, #172554);
+  --comment-badge-color: light-dark(#1e40af, #93c5fd);
+  --activity-combo-accent: light-dark(#7c3aed, #c084fc);
+  --activity-cell-fg-strong-post: light-dark(#ffffff, #120d08);
+  --activity-cell-fg-strong-comment: light-dark(#ffffff, #09111f);
+  --activity-cell-fg-strong-combo: light-dark(#ffffff, #170926);
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+html[data-style="editorial"] h1,
+html[data-style="editorial"] h2,
+html[data-style="editorial"] h3,
+html[data-style="editorial"] .timeline-post-title {
+  font-family: Georgia, Cambria, 'Times New Roman', Times, serif;
+  letter-spacing: -0.01em;
+}
+
+html[data-style="editorial"] .metric-value,
+html[data-style="editorial"] .timeline-score {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------------------
+   ALTERNATIVA 2: 💻 OSINT TERMINAL / FORENSE
+   Grafito frío + Monoespaciada técnica en datos/títulos + Esmeralda / Violeta
+   -------------------------------------------------------------------------- */
+html[data-style="osint"] {
+  --primary-light: #059669;
+  --primary-dark: #10b981;
+  --primary: light-dark(var(--primary-light), var(--primary-dark));
+  --primary-hover: light-dark(#047857, #34d399);
+
+  --bg-app-light: #eef2f6;
+  --bg-app-dark: #070b12;
+  --bg-app: light-dark(var(--bg-app-light), var(--bg-app-dark));
+
+  --bg-card-light: #ffffff;
+  --bg-card-dark: #0f1623;
+  --bg-card: light-dark(var(--bg-card-light), var(--bg-card-dark));
+
+  --bg-surface-light: #e2e8f0;
+  --bg-surface-dark: #162033;
+  --bg-surface: light-dark(var(--bg-surface-light), var(--bg-surface-dark));
+
+  --border-light: #cbd5e1;
+  --border-dark: #22304a;
+  --border-color: light-dark(var(--border-light), var(--border-dark));
+
+  --text-main-light: #0f172a;
+  --text-main-dark: #e2e8f0;
+  --text-main: light-dark(var(--text-main-light), var(--text-main-dark));
+
+  --text-muted-light: #475569;
+  --text-muted-dark: #7f92b0;
+  --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+
+  --accent-score: light-dark(#059669, #34d399);
+  --post-accent: light-dark(#059669, #10b981);
+  --post-bg-light: #ffffff;
+  --post-bg-dark: #0f1623;
+  --post-badge-bg: light-dark(#d1fae5, #064e3b);
+  --post-badge-color: light-dark(#065f46, #6ee7b7);
+
+  --comment-accent: light-dark(#7c3aed, #a78bfa);
+  --comment-bg-light: #f8fafc;
+  --comment-bg-dark: #0c121e;
+  --comment-badge-bg: light-dark(#ede9fe, #2e1065);
+  --comment-badge-color: light-dark(#5b21b6, #c4b5fd);
+  --activity-combo-accent: light-dark(#0284c7, #38bdf8);
+  --activity-cell-fg-strong-post: light-dark(#ffffff, #04130d);
+  --activity-cell-fg-strong-comment: light-dark(#ffffff, #0f0822);
+  --activity-cell-fg-strong-combo: light-dark(#ffffff, #041524);
+
+  --radius-sm: 3px;
+  --radius-md: 5px;
+  --radius-lg: 8px;
+
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+html[data-style="osint"] h1,
+html[data-style="osint"] h2,
+html[data-style="osint"] .sidebar-block-label,
+html[data-style="osint"] .metric-value,
+html[data-style="osint"] .timeline-score,
+html[data-style="osint"] .status-banner {
+  font-family: 'Cascadia Code', 'Consolas', 'Courier New', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-style="osint"] .avatar {
+  background: linear-gradient(135deg, #059669, #0284c7);
+}
+
+/* --------------------------------------------------------------------------
+   ALTERNATIVA 3: ❄️ NORDIC MINIMAL / SOFT SLATE
+   Azules nórdicos descansados + Sans-serif moderna limpia + Índigo / Turquesa
+   -------------------------------------------------------------------------- */
+html[data-style="nordic"] {
+  --primary-light: #4f46e5;
+  --primary-dark: #818cf8;
+  --primary: light-dark(var(--primary-light), var(--primary-dark));
+  --primary-hover: light-dark(#4338ca, #a5b4fc);
+
+  --bg-app-light: #edf1f7;
+  --bg-app-dark: #161b26;
+  --bg-app: light-dark(var(--bg-app-light), var(--bg-app-dark));
+
+  --bg-card-light: #f9fbfe;
+  --bg-card-dark: #1f2636;
+  --bg-card: light-dark(var(--bg-card-light), var(--bg-card-dark));
+
+  --bg-surface-light: #e4eaf3;
+  --bg-surface-dark: #283144;
+  --bg-surface: light-dark(var(--bg-surface-light), var(--bg-surface-dark));
+
+  --border-light: #d4dce8;
+  --border-dark: #333f57;
+  --border-color: light-dark(var(--border-light), var(--border-dark));
+
+  --text-main-light: #1e293b;
+  --text-main-dark: #e5ecf6;
+  --text-main: light-dark(var(--text-main-light), var(--text-main-dark));
+
+  --text-muted-light: #64748b;
+  --text-muted-dark: #94a3b8;
+  --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+
+  --accent-score: light-dark(#4f46e5, #818cf8);
+  --post-accent: light-dark(#4f46e5, #818cf8);
+  --post-bg-light: #f9fbfe;
+  --post-bg-dark: #1f2636;
+  --post-badge-bg: light-dark(#e0e7ff, #1e1b4b);
+  --post-badge-color: light-dark(#3730a3, #c7d2fe);
+
+  --comment-accent: light-dark(#0d9488, #2dd4bf);
+  --comment-bg-light: #f2f6fb;
+  --comment-bg-dark: #1b2230;
+  --comment-badge-bg: light-dark(#ccfbf1, #134e4a);
+  --comment-badge-color: light-dark(#115e59, #5eead4);
+  --activity-combo-accent: light-dark(#9333ea, #c084fc);
+  --activity-cell-fg-strong-post: light-dark(#ffffff, #0d1024);
+  --activity-cell-fg-strong-comment: light-dark(#ffffff, #051b18);
+  --activity-cell-fg-strong-combo: light-dark(#ffffff, #1a082b);
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+
+  font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  line-height: 1.58;
+}
+
+html[data-style="nordic"] .avatar {
+  background: linear-gradient(135deg, #4f46e5, #0d9488);
+}

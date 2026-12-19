@@ -54,7 +54,7 @@ node descargar_media_post.js --help
 
 ## 3. Imágenes y GIFs en Comentarios (`descargar_media_comments.js`)
 
-Lee archivos `*_comentarios.json` mediante un **lector JSON en streaming** (apto para archivos de cientos de MB sin agotar la RAM), extrae todas las URLs directas de imágenes/GIFs (`i.redd.it`, `preview.redd.it`, `media.giphy.com`, `i.imgur.com`, etc.) tanto desde `media_urls` como desde el texto `body`, y los archiva localmente.
+Lee archivos `*_comentarios.json` mediante un **lector JSON en streaming** (apto para archivos de cientos de MB sin agotar la RAM), extrae todas las URLs directas de imágenes/GIFs (`i.redd.it`, `preview.redd.it`, `media.giphy.com`, `i.imgur.com`, etc.) tanto desde `media_urls` como desde el texto `body` (incluyendo conversión automática de tokens nativos `![gif|img](giphy|<ID>...)` a `https://i.giphy.com/media/<ID>/giphy.gif` cuando el JSON de entrada no trae `media_urls`, evitando descargas duplicadas en datasets actuales) y los archiva localmente.
 
 ### Uso
 

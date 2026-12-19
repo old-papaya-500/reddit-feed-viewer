@@ -221,6 +221,7 @@ function getExtension(url, mimeType = '') {
 
 // Extrae URLs de imágenes/GIFs de un comentario (media_urls nativos + links directos en body)
 const URL_REGEX = /https?:\/\/[^\s)\]>"'`]+/gi;
+const GIPHY_TOKEN_REGEX = /!\[(?:gif|img)\]\(giphy\|([A-Za-z0-9_-]+)(?:\|[A-Za-z0-9_-]+)?\)/gi;
 
 function isDirectMediaUrl(rawUrl) {
   const lower = rawUrl.toLowerCase();
@@ -245,13 +246,21 @@ function extractUrlsFromComment(comment) {
   };
 
   // 1. URLs ya extraídas de media_metadata por scrapear_comentarios*.js
-  if (Array.isArray(comment.media_urls)) {
+  const hasNativeMediaUrls = Array.isArray(comment.media_urls) && comment.media_urls.length > 0;
+  if (hasNativeMediaUrls) {
     for (const u of comment.media_urls) addUrl(u);
   }
 
-  // 2. URLs directas pegadas en el cuerpo del comentario
+  // 2. URLs directas pegadas en el cuerpo (+ fallback de tokens Giphy si el JSON no traía media_urls)
   const body = comment.body || comment.cuerpo || '';
   if (body) {
+    if (!hasNativeMediaUrls) {
+      GIPHY_TOKEN_REGEX.lastIndex = 0;
+      let gMatch;
+      while ((gMatch = GIPHY_TOKEN_REGEX.exec(body)) !== null) {
+        addUrl(`https://i.giphy.com/media/${gMatch[1]}/giphy.gif`);
+      }
+    }
     const matches = body.match(URL_REGEX);
     if (matches) {
       for (const m of matches) {
