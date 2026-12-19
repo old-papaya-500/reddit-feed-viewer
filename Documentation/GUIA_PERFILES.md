@@ -56,4 +56,4 @@ Debajo de la ficha se listan cronológicamente todas las intervenciones del usua
 - **Tarjetas de Comentario (`💬 COMENTARIO`, borde azul):** resuelven automáticamente el destinatario usando `parent_id`:
   - Si respondió a otro comentario (`t1_`), muestra **`↳ 💬 En respuesta a u/destinatario · Post: <Título>`** (con enlace directo al perfil de `u/destinatario`).
   - Si comentó directamente sobre una publicación (`t3_`), muestra **`↳ 💬 En respuesta al post: <Título>`**.
-- **Botón `Ver en detalle y discusión ↗`:** abre el modal del post correspondiente con el comentario o publicación contextualizado, extracto citado del comentario padre (hasta 220 caracteres) y el **árbol completo de comentarios** de esa publicación.
+- **Botón `Ver en detalle y discusión ↗`:** abre el modal del post correspondiente con el comentario o publicación contextualizado, extracto citado del comentario padre (hasta 220 caracteres) y el **árbol completo de comentarios** de esa publicación. *(Las imágenes, GIFs de Giphy y emotes embebidos en comentarios, así como su bloqueo en el Modo Offline Estricto, siguen las mismas reglas detalladas en [GUIA_FEED.md](GUIA_FEED.md)).*

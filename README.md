@@ -1,5 +1,7 @@
 # Reddit Archiver & Feed Viewer (Public Edition)
 
+> 🌐 **English:** [Read the General Guide in English (`README.en.md`)](README.en.md)
+
 Herramientas livianas en **Node.js puro** y **HTML5/JS estático** (cero dependencias externas) para buscar publicaciones de Reddit por rango de fechas, extraer árboles completos de comentarios, descargar multimedia concurrentemente (opcional) y explorar todo en un visor web offline con **Feed**, **Mapas de Calor de Actividad** (semanal y calendario) y **Perfiles de Usuario**.
 
 ---
@@ -62,7 +64,7 @@ node scrapear_comentarios.js --input resultados/<carpeta>/argentina_2026_01.json
 El archivado físico de multimedia es **100% opcional** y está desdoblado en dos scripts independientes con concurrencia en paralelo y pausa/reanudación por checkpoint (`Ctrl+C`):
 
 - **`descargar_media_post.js` (posts):** descarga imágenes individuales, galerías completas y videos `.mp4`, guarda los posts de texto en `.md` y genera `descargas/<dataset>/master.json` (`-c 3` por defecto, hasta `6`). *(Nota: `descargar_contenido.js` se mantiene como alias retrocompatible).*
-- **`descargar_media_comments.js` (comentarios):** escanea `*_comentarios.json`, descarga imágenes y GIFs embebidos en `descargas/<dataset>/media/comentarios/` y genera `media_comments.json` (`-c 4` por defecto, hasta `8`).
+- **`descargar_media_comments.js` (comentarios):** escanea `*_comentarios.json`, descarga imágenes y GIFs embebidos (incluyendo fallback automático para tokens nativos de Giphy cuando el JSON no incluye `media_urls`) en `descargas/<dataset>/media/comentarios/` y genera `media_comments.json` (`-c 4` por defecto, hasta `8`).
 
 ```bash
 # Multimedia de publicaciones (modo interactivo o CLI):
@@ -101,8 +103,8 @@ Abrí `viewer/index.html` directamente en tu navegador (doble clic, sin servidor
   - **`📅 Vista por calendario`:** evolución día por día sobre fechas naturales (`YYYY-MM-DD`) que alterna automáticamente entre tarjetas mensuales grandes (`< 1 año`) y almanaques anuales de 12 mini-meses (`≥ 1 año`), con toggles independientes de *Publicaciones* y *Comentarios* (mostrando conteos `posts/comentarios` separados por barra cuando ambos están activos).
 - **Sistema de Ayuda Contextual (`❓ Ayuda`):** botón global en el header que abre automáticamente la guía de la pantalla activa (`Feed`, `Actividad` o `Perfil de Usuario`) en un modal reutilizable con acordeones, botones `Expandir todo` / `Contraer todo` y bloques de código copiables.
 - **Omnibox Unificado (`🔍 Buscar post o usuario...`):** buscá posts por título (`Enter`, con chip removible y resaltado `<mark>`) o saltá directo al perfil de cualquier usuario activo (también con prefijo `u/`), con historial de los **últimos 5 buscados recientemente** y botón **`Borrar historial`**.
-- **Vista de Perfil de Usuario y Preservación de Scroll:** métricas individuales (KPIs), filtro *multiple-choice* por subreddit, barra de reordenamiento, línea de tiempo filtrable por Posts / Comentarios y botón **`← Volver`** inteligente que restaura tu vista de origen y posición exacta de scroll.
-- **Árbol de Comentarios Reconstruido:** al abrir cualquier publicación reconstruye el hilo completo con respuestas anidadas (incluyendo contenido `[deleted]` sin romper la jerarquía e hidratación bajo demanda para datasets `--lite` cuando *Offline* está en OFF).
+- **Vista de Perfil de Usuario y Preservación de Scroll:** métricas individuales (KPIs), filtro *multiple-choice* por subreddit, barra de reordenamiento, línea de tiempo filtrable por Posts / Comentarios (con imágenes y GIFs de comentarios en vivo) y botón **`← Volver`** inteligente que restaura tu vista de origen y posición exacta de scroll.
+- **Árbol de Comentarios Reconstruido e Imágenes/GIFs en Vivo:** al abrir cualquier publicación reconstruye el hilo completo con respuestas anidadas (incluyendo contenido `[deleted]` sin romper la jerarquía e hidratación bajo demanda para datasets `--lite` cuando *Offline* está en OFF) y renderiza en vivo imágenes directas, enlaces Markdown, **GIFs nativos de Giphy** (`![gif](giphy|<ID>|...)`, `giphy.com/gifs/...`) y **emotes de Reddit** (`![img](emote|...)` / `media_urls`), con fallback ante enlaces expirados y placeholder informativo en Modo Offline Estricto.
 - **Modo Offline Estricto (`Offline: ON/OFF`):** evita cualquier petición externa a Internet.
 - **Header Responsivo y Menú `🎨 Apariencia ▾`:** 4 estilos visuales (`Original`, `Editorial`, `OSINT`, `Nordic`), modo Claro / Oscuro y adaptación fluida en pantallas de escritorio, tablet y móvil.
 
@@ -110,8 +112,9 @@ Abrí `viewer/index.html` directamente en tu navegador (doble clic, sin servidor
 
 ## 📚 Documentación
 
+- **[`README.en.md`](README.en.md):** General Guide in English (overview, 4-stage CLI quick start, offline viewer summary, and testing).
 - **[`Documentation/GUIA_MULTIMEDIA.md`](Documentation/GUIA_MULTIMEDIA.md):** manual completo de las herramientas opcionales de descarga concurrente de multimedia (`descargar_media_post.js`, `descargar_media_comments.js` y `descargar_contenido.js`), flags CLI, checkpoints y estructura de salida.
-- **[`Documentation/GUIA_FEED.md`](Documentation/GUIA_FEED.md):** guía detallada del Header, Omnibox, `Armar Feed`, criterios de ordenamiento (`Más comentados`, `Más polémicos`), cancelación de carga, rango de fechas disponible, modo Offline, píldora de fecha y árboles de comentarios.
+- **[`Documentation/GUIA_FEED.md`](Documentation/GUIA_FEED.md):** guía detallada del Header, Omnibox, `Armar Feed`, criterios de ordenamiento (`Más comentados`, `Más polémicos`), cancelación de carga, rango de fechas disponible, modo Offline, píldora de fecha, árboles de comentarios e imágenes/GIFs embebidos en vivo.
 - **[`Documentation/GUIA_ACTIVIDAD.md`](Documentation/GUIA_ACTIVIDAD.md):** guía completa de `🕒 Actividad ▾` (`Vista diaria` 7×24 y `Vista por calendario` mensual/anual, filtros híbridos, bandas pico/valle y escala relativa).
 - **[`Documentation/GUIA_PERFILES.md`](Documentation/GUIA_PERFILES.md):** guía de la ficha de Perfil de Usuario, filtro *multiple-choice* por subreddit, KPIs y trazabilidad de respuestas.
 - **[`CHANGELOG.md`](CHANGELOG.md):** historial de versiones y novedades del proyecto.
@@ -130,7 +133,7 @@ node tests/run_all_tests.js
 node tests/run_all_tests.js --changed
 ```
 
-Valida sintaxis de todos los scripts `.js`, pruebas offline con mock de red para `buscar.js`, `scrapear_comentarios.js` y las herramientas de descarga multimedia (`descargar_media_post.js`, `descargar_media_comments.js`, `descargar_contenido.js`), el pipeline completo de consolidación y validación (`consolidar_perfiles.js` + `validar_json.js`), el motor analítico de `viewer/activity.js`, la integridad de IDs DOM de `viewer/app.js`, `viewer/faq.js` y `viewer/activity.js`, los flujos de Feed/Actividad/Perfil/Omnibox/cancelación y las secciones contextuales de ayuda.
+Valida sintaxis de todos los scripts `.js`, pruebas offline con mock de red para `buscar.js`, `scrapear_comentarios.js` y las herramientas de descarga multimedia (`descargar_media_post.js`, `descargar_media_comments.js`, `descargar_contenido.js`), el pipeline completo de consolidación y validación (`consolidar_perfiles.js` + `validar_json.js`), el motor analítico de `viewer/activity.js`, la integridad de IDs DOM, hojas CSS (`viewer/styles/*.css`) y contrato modular JS (`viewer/js/*.js`, `viewer/faq.js`, `viewer/activity.js`), los flujos de Feed/Actividad/Perfil/Omnibox/cancelación/imágenes en comentarios y las secciones contextuales de ayuda.
 
 ---
 

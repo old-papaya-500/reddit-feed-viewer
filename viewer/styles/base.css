@@ -1,0 +1,160 @@
+/* ==========================================================================
+   Reddit Feed Viewer - Estilos Modernos Web (Google Chrome Best Practices)
+   ========================================================================== */
+
+/* 1. Tokens y Variables Globales con Soporte Nativo de Temas Claro/Oscuro */
+:root {
+  color-scheme: light dark;
+
+  /* Colores Principales */
+  --primary-light: #ff4500; /* Reddit Orange */
+  --primary-dark: #ff5722;
+  --primary: light-dark(var(--primary-light), var(--primary-dark));
+
+  --primary-hover: light-dark(#e03d00, #ff7043);
+
+  --bg-app-light: #f6f7f8;
+  --bg-app-dark: #0e1113;
+  --bg-app: light-dark(var(--bg-app-light), var(--bg-app-dark));
+
+  --bg-card-light: #ffffff;
+  --bg-card-dark: #1a1a1b;
+  --bg-card: light-dark(var(--bg-card-light), var(--bg-card-dark));
+
+  --bg-surface-light: #f0f2f5;
+  --bg-surface-dark: #272729;
+  --bg-surface: light-dark(var(--bg-surface-light), var(--bg-surface-dark));
+
+  --border-light: #e2e4e8;
+  --border-dark: #343536;
+  --border-color: light-dark(var(--border-light), var(--border-dark));
+
+  --text-main-light: #1c1c1c;
+  --text-main-dark: #d7dadc;
+  --text-main: light-dark(var(--text-main-light), var(--text-main-dark));
+
+  --text-muted-light: #7c7c7c;
+  --text-muted-dark: #818384;
+  --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+
+  --accent-score: #ff4500;
+  --sub-badge-bg: light-dark(#e9ecef, #2d3032);
+  --sub-badge-text: light-dark(#343a40, #c8ccd0);
+
+  /* Diferenciación visual de tipos de contenido */
+  --post-accent: #ff4500;
+  --post-bg-light: #ffffff;
+  --post-bg-dark: #1b1e22;
+  --post-badge-bg: light-dark(#fff0eb, #331e15);
+  --post-badge-color: #ff4500;
+
+  --comment-accent: #0284c7;
+  --comment-bg-light: #f8fafc;
+  --comment-bg-dark: #131920;
+  --comment-badge-bg: light-dark(#e0f2fe, #0c2d48);
+  --comment-badge-color: light-dark(#0369a1, #38bdf8);
+  --heatmap-overlap-accent: light-dark(#7c3aed, #a78bfa);
+  --activity-combo-accent: light-dark(#7c3aed, #a78bfa);
+  --activity-cell-fg-strong-post: #ffffff;
+  --activity-cell-fg-strong-comment: #ffffff;
+  --activity-cell-fg-strong-combo: light-dark(#ffffff, #140928);
+
+  /* Tokens Semánticos */
+  --border-subtle: light-dark(#f1f3f5, #26292b);
+  --warning-bg: light-dark(#fef3c7, #3b2a10);
+  --warning-text: light-dark(#b45309, #fbbf24);
+  --warning-border: light-dark(#f59e0b, #d97706);
+  --success-text: light-dark(#059669, #34d399);
+  --danger-text: light-dark(#dc2626, #f87171);
+
+  /* Escala de capas (z-index) */
+  --z-hover: 2;
+  --z-canvas-legend: 15;
+  --z-canvas-controls: 20;
+  --z-canvas-overlay: 25;
+  --z-canvas-tooltip: 30;
+  --z-sticky-pill: 65;
+  --z-multiselect: 80;
+  --z-header: 100;
+  --z-dropdown: 120;
+  --z-autocomplete: 140;
+  --z-search-dropdown: 200;
+  --z-tooltip: 250;
+
+  /* Medidas y Radios */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.12);
+  --shadow-lg: 0 12px 28px rgba(0, 0, 0, 0.2);
+
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+}
+
+/* Forzar temas si el usuario usa el toggle manual */
+html[data-theme="light"] {
+  color-scheme: light;
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* Reset y caja */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  scroll-padding-top: 76px;
+}
+
+body {
+  background-color: var(--bg-app);
+  color: var(--text-main);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow-x: clip;
+}
+
+/* Utilidades Accesibilidad */
+.visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.mt-md {
+  margin-top: 0.75rem;
+}
+
+.feed-empty-actions {
+  margin-top: 1.25rem;
+  display: flex;
+  gap: 0.65rem;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.user-hero-titles {
+  flex: 1;
+}
+
+.sidebar-block-desc-spaced {
+  margin: 0.45rem 0 0.75rem;
+}

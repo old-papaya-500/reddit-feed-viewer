@@ -39,6 +39,22 @@ test('descargar_media_post.js y descargar_media_comments.js (unit): helpers de n
     'https://preview.redd.it/one.png?w=300&s=1',
     'https://i.redd.it/two.jpg'
   ]);
+
+  // Fallback de tokens nativos Giphy: convierte si falta media_urls, sin duplicar si media_urls ya existe
+  const giphyFallbackOnly = mediaComments.extractUrlsFromComment({
+    body: 'No hace falta\n\n![gif](giphy|3hBTH8bV4n5RKZXQe6|downsized)'
+  });
+  assert.deepEqual(giphyFallbackOnly, [
+    'https://i.giphy.com/media/3hBTH8bV4n5RKZXQe6/giphy.gif'
+  ]);
+
+  const giphyWithNativeMediaUrls = mediaComments.extractUrlsFromComment({
+    media_urls: ['https://external-preview.redd.it/BP9n1aWQnTynO7Qw.gif?width=378&amp;s=abc'],
+    body: 'No hace falta\n\n![gif](giphy|3hBTH8bV4n5RKZXQe6|downsized)'
+  });
+  assert.deepEqual(giphyWithNativeMediaUrls, [
+    'https://external-preview.redd.it/BP9n1aWQnTynO7Qw.gif?width=378&s=abc'
+  ]);
 });
 
 test('descargar_media_post.js (CLI feliz): texto, imagen, galería, video, enlace y vínculo de comentarios', async () => {

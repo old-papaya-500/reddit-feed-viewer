@@ -1,0 +1,420 @@
+/* ==========================================================================
+   8. MODAL NATIVO DIALOG (Google Chrome Modern Web Guidance)
+   ========================================================================== */
+dialog {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-card);
+  color: var(--text-main);
+  padding: 0;
+  width: min(880px, 95vw);
+  max-height: 90vh;
+  box-shadow: var(--shadow-lg);
+  margin: auto;
+  overflow: hidden;
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background-color: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.dialog-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1.1rem 1.5rem;
+  border-bottom: 1px solid var(--border-color);
+  background-color: var(--bg-surface);
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.dialog-meta-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.8rem;
+  flex-wrap: wrap;
+}
+
+.dialog-date {
+  color: var(--text-muted);
+}
+
+.btn-close {
+  background: transparent;
+  border: none;
+  font-size: 1.25rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn-close:hover {
+  background-color: var(--border-color);
+  color: var(--text-main);
+}
+
+.dialog-body {
+  padding: 1.5rem;
+  overflow-y: auto;
+  max-height: calc(90vh - 140px);
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.dialog-body h3 {
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.dialog-context {
+  background-color: var(--bg-surface);
+  border-left: 3px solid var(--comment-accent);
+  padding: 0.6rem 0.85rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.dialog-text-content {
+  font-size: 0.95rem;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background-color: var(--bg-surface);
+  padding: 1.1rem 1.3rem;
+  border-radius: var(--radius-md);
+  border-left: 3px solid var(--primary);
+}
+
+/* Contenedor Multimedia y Enlaces del Post en el Modal */
+.dialog-media-container {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.post-media-box {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.post-detail-image {
+  max-width: 100%;
+  max-height: 540px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  display: block;
+}
+
+.post-detail-video {
+  max-width: 100%;
+  max-height: 520px;
+  border-radius: var(--radius-sm);
+  background-color: #000;
+}
+
+.post-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.post-gallery-item {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 0.4rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.post-gallery-item img {
+  max-width: 100%;
+  max-height: 300px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+.post-gallery-caption {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.post-external-link-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 0.8rem 1.1rem;
+  font-size: 0.86rem;
+}
+
+.post-external-link-card a {
+  color: var(--primary);
+  font-weight: 700;
+  text-decoration: none;
+  word-break: break-all;
+}
+
+.post-external-link-card a:hover {
+  text-decoration: underline;
+}
+
+/* Sección de Árbol de Comentarios */
+.dialog-comments-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-top: 0.5rem;
+  border-top: 2px solid var(--border-color);
+  padding-top: 1.25rem;
+}
+
+.dialog-comments-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dialog-comments-header h4 {
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.dialog-comment-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* Nodo individual de comentario */
+.comment-node {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  background-color: var(--bg-card);
+  border-radius: var(--radius-sm);
+}
+
+.comment-node-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  flex-wrap: wrap;
+}
+
+.comment-author-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  font-size: 0.68rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-main);
+}
+
+.comment-score-badge {
+  font-weight: 700;
+  color: var(--accent-score);
+  font-size: 0.76rem;
+}
+
+.comment-node-body {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--text-main);
+  background-color: var(--bg-surface);
+  padding: 0.65rem 0.9rem;
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.comment-node-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.72rem;
+  padding-left: 0.25rem;
+}
+
+/* Respuestas anidadas (Hilos tipo Reddit) */
+.comment-replies {
+  margin-left: 0.85rem;
+  padding-left: 0.85rem;
+  border-left: 2px solid light-dark(#cbd5e1, #334155);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+  transition: border-left-color 0.15s ease;
+}
+
+.comment-replies:hover {
+  border-left-color: var(--primary);
+}
+
+.dialog-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 1.5rem;
+  border-top: 1px solid var(--border-color);
+  background-color: var(--bg-surface);
+}
+
+.dialog-score-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+}
+.dialog-score-wrap strong {
+  color: var(--accent-score);
+  font-size: 1.05rem;
+}
+
+/* =========================================================================
+   Imágenes embebidas en comentarios (Árbol de comentarios, Modal y Perfiles)
+   ========================================================================= */
+.comment-body-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-media-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  white-space: normal;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.comment-body-text + .comment-media-list {
+  margin-top: 0.55rem;
+}
+
+.comment-image-card {
+  margin: 0;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.comment-image-link {
+  display: inline-block;
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  transition: border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.comment-image-link:hover {
+  border-color: var(--primary);
+  opacity: 0.95;
+}
+
+.comment-inline-image {
+  display: block;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  max-height: 420px;
+  object-fit: contain;
+}
+
+.comment-media-list--compact .comment-inline-image {
+  max-height: 320px;
+}
+
+.comment-image-offline,
+.comment-image-fallback {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.comment-image-fallback {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.comment-image-offline-icon {
+  flex-shrink: 0;
+  font-size: 1rem;
+  line-height: 1.2;
+}
+
+.comment-image-offline-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.comment-image-offline-title {
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.comment-image-fallback-link {
+  color: var(--primary);
+  text-decoration: none;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.comment-image-fallback-link:hover {
+  text-decoration: underline;
+}

@@ -3,24 +3,81 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { getViewerScriptFiles, runViewerAppInSandbox } = require('./helpers/viewer_test_utils');
 
 const VIEWER_DIR = path.resolve(__dirname, '..', 'viewer');
 const MINI_PERFILES = path.join(__dirname, 'fixtures', 'mini_perfiles.json');
 
-// Elementos legacy opcionales que app.js consulta con guardas defensivas
+// Elementos legacy opcionales consultados con guardas defensivas
 const OPTIONAL_DYNAMIC_IDS = new Set([
   'feedTitleSearch', 'clearTitleSearchBtn'
 ]);
 
-test('Auditoría estática DOM: todos los getElementById requeridos de app.js, faq.js y activity.js existen en index.html', () => {
+test('Auditoría estática DOM: todos los getElementById requeridos de los scripts de index.html existen en index.html', () => {
   const html = fs.readFileSync(path.join(VIEWER_DIR, 'index.html'), 'utf-8');
   const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
+  const scriptFiles = getViewerScriptFiles(html);
+  assert.equal(scriptFiles.length, 10, `Se esperaban 10 scripts modulares en index.html, encontrados: ${scriptFiles.length}`);
 
-  for (const scriptName of ['app.js', 'faq.js', 'activity.js']) {
-    const code = fs.readFileSync(path.join(VIEWER_DIR, scriptName), 'utf-8');
+  for (const scriptName of scriptFiles) {
+    const fullPath = path.join(VIEWER_DIR, scriptName);
+    assert.ok(fs.existsSync(fullPath), `Script faltante referenciado por index.html: ${scriptName}`);
+    const code = fs.readFileSync(fullPath, 'utf-8');
     const refs = [...code.matchAll(/getElementById\(\s*['"]([^'"]+)['"]\s*\)/g)].map(m => m[1]);
     const missing = [...new Set(refs)].filter(id => !htmlIds.has(id) && !OPTIONAL_DYNAMIC_IDS.has(id));
     assert.deepEqual(missing, [], `IDs faltantes en index.html referenciados por ${scriptName}: ${missing.join(', ')}`);
+  }
+});
+
+test('Auditoría estática CSS: todos los <link rel="stylesheet"> de index.html existen y tienen llaves balanceadas', () => {
+  const html = fs.readFileSync(path.join(VIEWER_DIR, 'index.html'), 'utf-8');
+  const hrefs = [...html.matchAll(/<link\s+[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g)].map(m => m[1]);
+  assert.equal(hrefs.length, 8, `Se esperaban las 8 hojas CSS públicas en index.html, encontradas: ${hrefs.length}`);
+
+  for (const href of hrefs) {
+    const fullPath = path.join(VIEWER_DIR, href);
+    assert.ok(fs.existsSync(fullPath), `Hoja CSS faltante referenciada por index.html: ${href}`);
+    const css = fs.readFileSync(fullPath, 'utf-8');
+    assert.ok(css.trim().length > 0, `Hoja CSS vacía: ${href}`);
+    const opens = (css.match(/\{/g) || []).length;
+    const closes = (css.match(/\}/g) || []).length;
+    assert.equal(opens, closes, `Llaves desbalanceadas en ${href} ({=${opens}, }=${closes})`);
+  }
+});
+
+test('Auditoría estática JS modular: todas las referencias state.* y fn.* en viewer/js/*.js existen en __RedditFeedViewerApp', () => {
+  const html = fs.readFileSync(path.join(VIEWER_DIR, 'index.html'), 'utf-8');
+  const { document, windowObj } = createMockDom(html);
+  const sandbox = {
+    window: windowObj,
+    document,
+    localStorage: windowObj.localStorage,
+    requestAnimationFrame: windowObj.requestAnimationFrame,
+    confirm: () => true,
+    alert: () => {},
+    fetch: async () => ({ ok: false }),
+    setTimeout, clearTimeout,
+    console, Map, Set, Array, Math, Date, Object, Number, String, Boolean, JSON, RegExp, Uint8Array, Uint32Array,
+    encodeURIComponent, parseInt, parseFloat, Promise
+  };
+  sandbox.globalThis = sandbox;
+  runViewerAppInSandbox(sandbox, html);
+
+  assert.ok(windowObj.__RedditFeedViewerApp, 'window.__RedditFeedViewerApp debe inicializarse');
+  const stateKeys = new Set(Object.keys(windowObj.__RedditFeedViewerApp.state));
+  const fnObj = windowObj.__RedditFeedViewerApp.fn;
+
+  const jsScripts = getViewerScriptFiles(html).filter(src => src.startsWith('js/'));
+  assert.equal(jsScripts.length, 8, `Se esperaban 8 módulos en viewer/js/, encontrados: ${jsScripts.length}`);
+
+  for (const rel of jsScripts) {
+    const code = fs.readFileSync(path.join(VIEWER_DIR, rel), 'utf-8');
+    for (const m of code.matchAll(/\bstate\.([A-Za-z_$][\w$]*)/g)) {
+      assert.ok(stateKeys.has(m[1]), `Propiedad state.${m[1]} no declarada en core.js (usada en ${rel})`);
+    }
+    for (const m of code.matchAll(/\bfn\.([A-Za-z_$][\w$]*)/g)) {
+      assert.equal(typeof fnObj[m[1]], 'function', `Función fn.${m[1]} no registrada en __RedditFeedViewerApp.fn (usada en ${rel})`);
+    }
   }
 });
 
@@ -163,15 +220,9 @@ function createMockDom(html) {
   return { document, windowObj, elementsById };
 }
 
-test('Flujo funcional completo de app.js: Carga JSON -> Armar Feed -> Omnibox -> Perfil -> Modal -> Vaciar', async () => {
+test('Flujo funcional completo del visor modular: Carga JSON -> Armar Feed -> Omnibox -> Perfil -> Modal -> Vaciar', async () => {
   const html = fs.readFileSync(path.join(VIEWER_DIR, 'index.html'), 'utf-8');
-  const appCode = fs.readFileSync(path.join(VIEWER_DIR, 'app.js'), 'utf-8');
   const fixture = JSON.parse(fs.readFileSync(MINI_PERFILES, 'utf-8'));
-
-  const instrumented = appCode.replace(
-    'initTheme();',
-    'window.__testHooks = { loadData, generateFeed, selectUser, openPostDetail, applyTitleFilter, clearMemory, loadRecentSearches, clearRecentSearches, renderHeaderDropdown }; initTheme();'
-  );
 
   const { document, windowObj, elementsById } = createMockDom(html);
   const sandbox = {
@@ -187,7 +238,7 @@ test('Flujo funcional completo de app.js: Carga JSON -> Armar Feed -> Omnibox ->
     encodeURIComponent, parseInt, parseFloat, isFinite, Promise
   };
   sandbox.globalThis = sandbox;
-  vm.runInNewContext(instrumented, sandbox);
+  runViewerAppInSandbox(sandbox, html);
 
   const hooks = windowObj.__testHooks;
   assert.ok(hooks, 'Hooks de prueba inicializados correctamente');
@@ -277,12 +328,6 @@ test('Flujo funcional completo de app.js: Carga JSON -> Armar Feed -> Omnibox ->
 
 test('Detección de rango de fechas disponible en JSON: extremos por comentario, cruce de medianoche ART, día único y recarga', async () => {
   const html = fs.readFileSync(path.join(VIEWER_DIR, 'index.html'), 'utf-8');
-  const appCode = fs.readFileSync(path.join(VIEWER_DIR, 'app.js'), 'utf-8');
-
-  const instrumented = appCode.replace(
-    'initTheme();',
-    'window.__testHooks = { loadData, clearMemory }; initTheme();'
-  );
 
   const { document, windowObj, elementsById } = createMockDom(html);
   const sandbox = {
@@ -298,7 +343,7 @@ test('Detección de rango de fechas disponible en JSON: extremos por comentario,
     encodeURIComponent, parseInt, parseFloat, isFinite, Promise
   };
   sandbox.globalThis = sandbox;
-  vm.runInNewContext(instrumented, sandbox);
+  runViewerAppInSandbox(sandbox, html);
 
   const hooks = windowObj.__testHooks;
 
@@ -357,14 +402,8 @@ test('Detección de rango de fechas disponible en JSON: extremos por comentario,
 
 test('Módulo FAQ reutilizable (faq.js) y botón global Ayuda: cobertura de pantallas públicas y referencia a Documentation/', async () => {
   const html = fs.readFileSync(path.join(VIEWER_DIR, 'index.html'), 'utf-8');
-  const appCode = fs.readFileSync(path.join(VIEWER_DIR, 'app.js'), 'utf-8');
   const faqCode = fs.readFileSync(path.join(VIEWER_DIR, 'faq.js'), 'utf-8');
   const fixture = JSON.parse(fs.readFileSync(MINI_PERFILES, 'utf-8'));
-
-  const instrumentedApp = appCode.replace(
-    'initTheme();',
-    'window.__testHooks = { loadData, selectUser }; initTheme();'
-  );
 
   const { document, windowObj, elementsById } = createMockDom(html);
   const sandbox = {
@@ -381,8 +420,8 @@ test('Módulo FAQ reutilizable (faq.js) y botón global Ayuda: cobertura de pant
     encodeURIComponent, parseInt, parseFloat, isFinite, Promise
   };
   sandbox.globalThis = sandbox;
-  vm.runInNewContext(instrumentedApp, sandbox);
-  vm.runInNewContext(faqCode, sandbox);
+  const ctx = runViewerAppInSandbox(sandbox, html);
+  vm.runInContext(faqCode, ctx);
 
   const ctrl = windowObj.RedditFaqController;
   assert.ok(ctrl, 'RedditFaqController debe registrarse en window');
@@ -457,16 +496,10 @@ test('Módulo FAQ reutilizable (faq.js) y botón global Ayuda: cobertura de pant
   assert.equal(faqDialog.open, false);
 });
 
-test('Pestaña Actividad (activity.js + app.js): menú de vistas (Diaria y Calendario), herencia híbrida desde Armar Feed, toggles posts/comentarios y vaciado', async () => {
+test('Pestaña Actividad (activity.js + visor modular): menú de vistas (Diaria y Calendario), herencia híbrida desde Armar Feed, toggles posts/comentarios y vaciado', async () => {
   const html = fs.readFileSync(path.join(VIEWER_DIR, 'index.html'), 'utf-8');
-  const appCode = fs.readFileSync(path.join(VIEWER_DIR, 'app.js'), 'utf-8');
   const activityCode = fs.readFileSync(path.join(VIEWER_DIR, 'activity.js'), 'utf-8');
   const fixture = JSON.parse(fs.readFileSync(MINI_PERFILES, 'utf-8'));
-
-  const instrumentedApp = appCode.replace(
-    'initTheme();',
-    'window.__testHooks = { loadData, clearMemory }; initTheme();'
-  );
 
   const { document, windowObj, elementsById } = createMockDom(html);
   const sandbox = {
@@ -482,8 +515,8 @@ test('Pestaña Actividad (activity.js + app.js): menú de vistas (Diaria y Calen
     encodeURIComponent, parseInt, parseFloat, isFinite, Promise
   };
   sandbox.globalThis = sandbox;
-  vm.runInNewContext(instrumentedApp, sandbox);
-  vm.runInNewContext(activityCode, sandbox);
+  const ctx = runViewerAppInSandbox(sandbox, html);
+  vm.runInContext(activityCode, ctx);
 
   assert.ok(windowObj.RedditActivityController, 'RedditActivityController debe registrarse en window');
 
@@ -597,13 +630,7 @@ test('Pestaña Actividad (activity.js + app.js): menú de vistas (Diaria y Calen
 
 test('Cancelación de carga de JSON: modal inicial, streaming >= 32 MB con Esc, preservación de dataset previo e invisibilidad sin onCancel', async () => {
   const html = fs.readFileSync(path.join(VIEWER_DIR, 'index.html'), 'utf-8');
-  const appCode = fs.readFileSync(path.join(VIEWER_DIR, 'app.js'), 'utf-8');
   const fixture = JSON.parse(fs.readFileSync(MINI_PERFILES, 'utf-8'));
-
-  const instrumentedApp = appCode.replace(
-    'initTheme();',
-    'window.__testHooks = { loadData, handleFileSelection, clearMemory }; initTheme();'
-  );
 
   const { document, windowObj, elementsById } = createMockDom(html);
   const alerts = [];
@@ -623,7 +650,7 @@ test('Cancelación de carga de JSON: modal inicial, streaming >= 32 MB con Esc, 
     encodeURIComponent, parseInt, parseFloat, isFinite, Promise
   };
   sandbox.globalThis = sandbox;
-  vm.runInNewContext(instrumentedApp, sandbox);
+  runViewerAppInSandbox(sandbox, html);
 
   const hooks = windowObj.__testHooks;
   const loadingDialog = elementsById.get('loadingDialog');
@@ -754,7 +781,6 @@ test('Cancelación de carga de JSON: modal inicial, streaming >= 32 MB con Esc, 
 
 test('Nuevos órdenes del Feed: Más comentados (comments_desc) y Más polémicos (controversial_desc) + sincronización UI', async () => {
   const html = fs.readFileSync(path.join(VIEWER_DIR, 'index.html'), 'utf-8');
-  const appCode = fs.readFileSync(path.join(VIEWER_DIR, 'app.js'), 'utf-8');
 
   // 1. Verificar que index.html expone los 5 modos tanto en chips como en #feedSortSelect
   const chipModes = Array.from(html.matchAll(/data-feed-sort="([^"]+)"/g), m => m[1]);
@@ -773,10 +799,6 @@ test('Nuevos órdenes del Feed: Más comentados (comments_desc) y Más polémico
   );
 
   // 2. Instanciar DOM mockeado con los 5 chips reales de [data-feed-sort]
-  const instrumented = appCode.replace(
-    'initTheme();',
-    'window.__testHooks = { loadData, generateFeed, resortLoadedFeed, getPostCommentCount, getPostControversyRatio, compareFeedPosts }; initTheme();'
-  );
   const { document, windowObj, elementsById } = createMockDom(html);
   const mockChips = chipModes.map((mode, idx) => {
     const btn = document.createElement('button');
@@ -804,7 +826,7 @@ test('Nuevos órdenes del Feed: Más comentados (comments_desc) y Más polémico
     encodeURIComponent, parseInt, parseFloat, Promise
   };
   sandbox.globalThis = sandbox;
-  vm.runInNewContext(instrumented, sandbox);
+  runViewerAppInSandbox(sandbox, html);
 
   const hooks = windowObj.__testHooks;
 
@@ -868,4 +890,213 @@ test('Nuevos órdenes del Feed: Más comentados (comments_desc) y Más polémico
     ['Post Score 0', 'Post Negativo', 'Post Empate Nuevo', 'Post Empate Viejo', 'Post Indexado', 'Post Viral'],
     'controversial_desc debe ordenar por comentarios / (|score| + 1) desc, manejando score=0, negativos y desempates'
   );
+});
+
+test('Imágenes, GIFs nativos de Giphy y emotes en comentarios: detección URL/Markdown, Offline Estricto, hidratación --lite y render en vistas', async () => {
+  const html = fs.readFileSync(path.join(VIEWER_DIR, 'index.html'), 'utf-8');
+  const { document, windowObj, elementsById } = createMockDom(html);
+
+  const sandbox = {
+    window: windowObj,
+    document,
+    localStorage: windowObj.localStorage,
+    requestAnimationFrame: windowObj.requestAnimationFrame,
+    confirm: () => true,
+    alert: () => {},
+    fetch: async () => ({ ok: false }),
+    setTimeout, clearTimeout,
+    console, Map, Set, Array, Math, Date, Object, Number, String, Boolean, JSON, RegExp, Uint8Array, Uint32Array,
+    encodeURIComponent, parseInt, parseFloat, Promise
+  };
+  sandbox.globalThis = sandbox;
+  runViewerAppInSandbox(sandbox, html);
+
+  const api = windowObj.RedditFeedViewerAPI;
+  assert.equal(typeof api.isDirectImageUrl, 'function');
+  assert.equal(typeof api.extractCommentImages, 'function');
+  assert.equal(typeof api.renderCommentBodyHtml, 'function');
+
+  // 1. Pruebas unitarias de isDirectImageUrl
+  const previewUrlEncoded = 'https://preview.redd.it/ffluirj3ycnf1.png?width=420&amp;format=png&amp;auto=webp&amp;s=a1298573b1c1a7a18f99da6a63aafb1a262386d';
+  const previewUrlDecoded = 'https://preview.redd.it/ffluirj3ycnf1.png?width=420&format=png&auto=webp&s=a1298573b1c1a7a18f99da6a63aafb1a262386d';
+  assert.equal(api.isDirectImageUrl(previewUrlEncoded), true);
+  assert.equal(api.isDirectImageUrl('https://preview.redd.it/abc123?width=640&format=pjpg&s=deadbeef'), true);
+  assert.equal(api.isDirectImageUrl('https://i.redd.it/xyz987.webp'), true);
+  assert.equal(api.isDirectImageUrl('https://i.imgur.com/sample.jpg'), true);
+  assert.equal(api.isDirectImageUrl('https://example.com/photo.avif'), true);
+  assert.equal(api.isDirectImageUrl('https://i.giphy.com/media/3hBTH8bV4n5RKZXQe6/giphy.gif'), true);
+  assert.equal(api.isDirectImageUrl('https://media2.giphy.com/media/s2qXK8wAvkHTO/giphy.gif'), true);
+  assert.equal(api.isDirectImageUrl('https://preview.redd.it/clip.gif?format=mp4&s=1234'), false, 'Debe excluir previews format=mp4');
+  assert.equal(api.isDirectImageUrl('https://i.imgur.com/clip.gifv'), false, 'Debe excluir .gifv');
+  assert.equal(api.isDirectImageUrl('https://v.redd.it/video123'), false, 'Debe excluir v.redd.it');
+  assert.equal(api.isDirectImageUrl('javascript:alert(1).png'), false, 'Debe rechazar esquemas no http(s)');
+  assert.equal(api.isDirectImageUrl('https://www.reddit.com/r/argentina/comments/abc/'), false);
+
+  // 2. Pruebas unitarias de extractCommentImages (URL suelta, Markdown, deduplicación, Giphy y emotes)
+  const onlyImg = api.extractCommentImages(previewUrlEncoded);
+  assert.equal(onlyImg.cleanedText, '');
+  assert.equal(onlyImg.images.length, 1);
+  assert.equal(onlyImg.images[0].url, previewUrlDecoded, 'Debe decodificar &amp; a & en URLs firmadas');
+
+  const mixed = api.extractCommentImages(
+    'Mirá ![meme épico](https://i.redd.it/meme1.png) y también [esta captura](https://i.imgur.com/cap2.jpg) o https://i.redd.it/meme1.png.'
+  );
+  assert.equal(mixed.images.length, 2, 'Debe deduplicar URL repetida');
+  assert.equal(mixed.images[0].alt, 'meme épico');
+  assert.equal(mixed.images[1].alt, 'esta captura');
+  assert.ok(mixed.cleanedText.includes('esta captura'), 'Debe conservar el texto legible de enlaces Markdown');
+  assert.ok(!mixed.cleanedText.includes('https://i.redd.it/meme1.png'), 'Debe ocultar la URL cruda de la imagen');
+
+  const giphyConverted = api.extractCommentImages('No hace falta\n\n![gif](giphy|3hBTH8bV4n5RKZXQe6|downsized)');
+  assert.equal(giphyConverted.cleanedText, 'No hace falta', 'Debe limpiar el token ![gif](giphy|...) del texto');
+  assert.equal(giphyConverted.images.length, 1);
+  assert.equal(giphyConverted.images[0].url, 'https://i.giphy.com/media/3hBTH8bV4n5RKZXQe6/giphy.gif');
+
+  const giphyPlainAndShare = api.extractCommentImages(
+    'Uno ![gif](giphy|s2qXK8wAvkHTO) y dos https://giphy.com/gifs/reaction-chad-3hBTH8bV4n5RKZXQe6!'
+  );
+  assert.equal(giphyPlainAndShare.images.length, 2);
+  assert.equal(giphyPlainAndShare.images[0].url, 'https://i.giphy.com/media/s2qXK8wAvkHTO/giphy.gif');
+  assert.equal(giphyPlainAndShare.images[1].url, 'https://i.giphy.com/media/3hBTH8bV4n5RKZXQe6/giphy.gif');
+
+  const giphyDedupMirror = api.extractCommentImages(
+    'No hace falta\n\n![gif](giphy|3hBTH8bV4n5RKZXQe6|downsized)',
+    { mediaUrls: ['https://external-preview.redd.it/BP9n1aWQnTynO7QwNDFHw.gif?width=378&s=3cbbb5dd'] }
+  );
+  assert.equal(giphyDedupMirror.images.length, 1, 'No debe duplicar el espejo external-preview.redd.it del mismo GIF Giphy');
+  assert.equal(giphyDedupMirror.images[0].url, 'https://i.giphy.com/media/3hBTH8bV4n5RKZXQe6/giphy.gif');
+
+  const emoteAndMediaId = api.extractCommentImages(
+    'Vamos ![img](emote|t5_2xrd1|2974) ![img](1r220hihh2bg1) ![img](emote|free_emotes_pack|upvote)',
+    {
+      mediaUrls: [
+        'https://reddit-econ-prod-assets-permanent.s3.amazonaws.com/asset-manager/t5_2xrd1/2974.png',
+        'https://preview.redd.it/1r220hihh2bg1.jpeg?width=750&format=pjpg&auto=webp&s=48024b'
+      ]
+    }
+  );
+  assert.equal(emoteAndMediaId.cleanedText, 'Vamos', 'Debe limpiar tokens ![img](emote|...) y ![img](media_id) resueltos');
+  assert.equal(emoteAndMediaId.images.length, 3);
+  assert.ok(emoteAndMediaId.images[0].url.includes('2974.png'));
+  assert.ok(emoteAndMediaId.images[1].url.includes('1r220hihh2bg1.jpeg'));
+  assert.ok(emoteAndMediaId.images[2].url.includes('free_emotes_pack/upvote.gif'));
+
+  // 3. Pruebas unitarias de renderCommentBodyHtml (online, compact + truncado >260, offline, XSS)
+  const longTextWithImg = `${'A'.repeat(300)} ${previewUrlDecoded}`;
+  const htmlCompact = api.renderCommentBodyHtml(longTextWithImg, { maxLength: 260, compact: true, offline: false });
+  assert.ok(htmlCompact.includes('comment-media-list--compact'), 'Modo compacto debe aplicar clase --compact');
+  assert.ok(htmlCompact.includes('<img src="https://preview.redd.it/ffluirj3ycnf1.png?width=420&amp;format=png&amp;auto=webp&amp;s=a1298573b1c1a7a18f99da6a63aafb1a262386d"'), 'La imagen debe sobrevivir al truncado de 260 caracteres');
+  assert.ok(htmlCompact.includes('loading="lazy"'), 'Debe usar loading="lazy"');
+  assert.ok(htmlCompact.includes('decoding="async"'), 'Debe usar decoding="async"');
+  assert.ok(htmlCompact.includes('referrerpolicy="no-referrer"'), 'Debe usar referrerpolicy="no-referrer"');
+  assert.ok(htmlCompact.includes('…'), 'El texto acompañante debe truncarse con elipsis');
+
+  const htmlOffline = api.renderCommentBodyHtml(previewUrlDecoded, { offline: true });
+  assert.ok(!htmlOffline.includes('<img '), 'Con Modo Offline Estricto no debe emitir ningún <img>');
+  assert.ok(htmlOffline.includes('comment-image-offline'), 'Debe mostrar contenedor offline');
+  assert.ok(htmlOffline.includes('Modo Offline Estricto activo'), 'Debe indicar explícitamente Modo Offline Estricto activo');
+
+  const htmlXss = api.renderCommentBodyHtml('<script>alert(1)</script> ![<img onerror=x>](https://i.redd.it/safe.png)', { offline: false });
+  assert.ok(!htmlXss.includes('<script>'), 'Debe escapar HTML en el texto del comentario');
+  assert.ok(htmlXss.includes('&lt;script&gt;'));
+
+  // 4. Integración DOM: Árbol de comentarios, Timeline de Perfil, hidratación --lite con media_metadata y toggle Offline
+  windowObj.fetch = async (reqUrl) => {
+    if (String(reqUrl).includes('c_lite_emote')) {
+      return {
+        ok: true,
+        json: async () => ({
+          data: [
+            {
+              id: 'c_lite_emote',
+              body: 'Hidratado ![img](emote|t5_2qlht|9988)',
+              media_metadata: {
+                'emote|t5_2qlht|9988': {
+                  status: 'valid',
+                  e: 'Image',
+                  m: 'image/png',
+                  s: { u: 'https://reddit-econ-prod-assets-permanent.s3.amazonaws.com/asset-manager/t5_2qlht/9988.png' }
+                }
+              }
+            }
+          ]
+        })
+      };
+    }
+    return { ok: false, json: async () => ({}) };
+  };
+  sandbox.fetch = windowObj.fetch;
+
+  const datasetMedia = {
+    perfiles: [
+      {
+        usuario: 'autor_img',
+        metricas: { subreddits_activos: ['argentina'], total_posts: 1, total_comentarios: 2, total_interacciones: 3, score_total: 1055 },
+        timeline: [
+          {
+            tipo: 'post',
+            id: 'p_img_1',
+            subreddit: 'argentina',
+            titulo: 'Post con comentario con imagen y GIF',
+            cuerpo: 'Texto del post',
+            score: 40,
+            num_comments: 2,
+            created_utc: 1768400000,
+            date_art: '14/01/2026 11:13:20',
+            permalink: 'https://www.reddit.com/r/argentina/comments/p_img_1/'
+          },
+          {
+            tipo: 'comentario',
+            id: 'c_img_1',
+            post_id: 'p_img_1',
+            parent_id: 't3_p_img_1',
+            subreddit: 'argentina',
+            post_titulo: 'Post con comentario con imagen y GIF',
+            cuerpo: `Mirá esto ${previewUrlEncoded}\n\n![gif](giphy|3hBTH8bV4n5RKZXQe6|downsized)`,
+            media_urls: ['https://external-preview.redd.it/BP9n1aWQnTynO7QwNDFHw.gif?width=378&s=3cbbb5dd'],
+            score: 1011,
+            created_utc: 1768403600,
+            date_art: '14/01/2026 12:13:20',
+            permalink: 'https://www.reddit.com/r/argentina/comments/p_img_1/comment/c_img_1/'
+          },
+          {
+            tipo: 'comentario',
+            id: 'c_lite_emote',
+            post_id: 'p_img_1',
+            parent_id: 't3_p_img_1',
+            subreddit: 'argentina',
+            post_titulo: 'Post con comentario con imagen y GIF',
+            lite: true,
+            score: 4,
+            created_utc: 1768404200,
+            date_art: '14/01/2026 12:23:20',
+            permalink: 'https://www.reddit.com/r/argentina/comments/p_img_1/comment/c_lite_emote/'
+          }
+        ]
+      }
+    ]
+  };
+
+  await windowObj.__testHooks.loadData(datasetMedia, 'img_comments.json');
+  await api.hydrateLiteComments([datasetMedia.perfiles[0].timeline[2]]);
+
+  // 4a. Árbol de comentarios en el modal
+  api.openPostDetail(datasetMedia.perfiles[0].timeline[0]);
+  const treeHtml = elementsById.get('dialogCommentTree').children.map(ch => ch.innerHTML).join('\n');
+  assert.ok(treeHtml.includes('comment-inline-image'), 'El árbol de comentarios debe renderizar <img>');
+  assert.ok(treeHtml.includes('preview.redd.it/ffluirj3ycnf1.png'), 'Debe contener la URL de la imagen en el árbol');
+  assert.ok(treeHtml.includes('https://i.giphy.com/media/3hBTH8bV4n5RKZXQe6/giphy.gif'), 'Debe renderizar el GIF Giphy convertido en el árbol');
+  assert.ok(!treeHtml.includes('![gif](giphy|'), 'No debe quedar el token crudo ![gif](giphy|...) en el DOM');
+  assert.ok(!treeHtml.includes('BP9n1aWQnTynO7QwNDFHw.gif'), 'No debe duplicar el GIF con el espejo external-preview.redd.it');
+  assert.ok(treeHtml.includes('t5_2qlht/9988.png'), 'Debe renderizar el emote hidratado en modo --lite');
+
+  // 4b. Timeline del perfil + toggle Offline Estricto en vivo
+  api.navigateToUserProfile('autor_img');
+  const timelineHtml = elementsById.get('timelineFeed').children.map(ch => ch.innerHTML).join('\n');
+  assert.ok(timelineHtml.includes('comment-inline-image'), 'El timeline de perfil debe renderizar <img> en comentarios');
+
+  elementsById.get('offlineToggle').click();
+  const timelineOfflineHtml = elementsById.get('timelineFeed').children.map(ch => ch.innerHTML).join('\n');
+  assert.ok(!timelineOfflineHtml.includes('<img '), 'Al activar Offline ON no debe haber <img> en el timeline de perfil');
+  assert.ok(timelineOfflineHtml.includes('Modo Offline Estricto activo'), 'Al activar Offline ON debe mostrar el placeholder offline');
 });

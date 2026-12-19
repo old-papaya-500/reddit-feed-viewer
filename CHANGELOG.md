@@ -4,6 +4,27 @@ Todos los cambios relevantes de **Reddit Archiver & Feed Viewer** se documentan 
 
 ---
 
+## [1.5.0] — 2026-12-18
+
+### Agregado
+- **Renderizado en vivo de imágenes, GIFs de Giphy y emotes dentro de comentarios (`viewer/js/feed.js`, `viewer/js/post-modal.js`, `viewer/js/profile.js`, `viewer/styles/post-modal.css`):**
+  - Detección automática en el **Árbol de Comentarios** y en la **Línea de Tiempo de Perfiles** de URLs directas de imagen (`preview.redd.it`, `external-preview.redd.it`, `i.redd.it`, `i.imgur.com`, `i.giphy.com`, `media*.giphy.com` y enlaces `.jpg/.jpeg/.png/.gif/.webp/.avif`) tanto en texto plano como en sintaxis Markdown (`![alt](url)` y `[texto](url)`), decodificando `&amp;` en URLs firmadas y excluyendo formatos de video (`.mp4`, `.gifv`, `format=mp4`).
+  - Conversión automática de tokens nativos de Reddit `![gif|img](giphy|<ID>)`, `![gif|img](giphy|<ID>|<variante>)` y enlaces `giphy.com/gifs/(slug-)<ID>` a URLs directas en CDN (`https://i.giphy.com/media/<ID>/giphy.gif`), resolución de `![img](emote|...)` y `![img](<media_id>)` cruzados con `comment.media_urls` (incluyendo hidratación de `media_metadata` en datasets `--lite`), eliminación de tokens crudos del texto visible y prevención de duplicados frente a espejos `external-preview.redd.it/*.gif`.
+  - Carga diferida (`loading="lazy"`, `decoding="async"`, `referrerpolicy="no-referrer"`), ajuste sin deformar relación de aspecto, tarjeta de fallback ante enlaces expirados/404 y respeto estricto del **Modo Offline Estricto** (placeholder informativo con actualización instantánea en pantalla al alternar `Offline: ON/OFF`).
+- **Guía general en inglés (`README.en.md`):** nueva referencia internacional en inglés del flujo CLI en 4 etapas, visor web offline, suite de pruebas y mapa de documentación, enlazada desde `README.md`.
+
+### Cambiado
+- **Arquitectura modular del visor sin bundler (`viewer/js/*.js`, `viewer/styles/*.css`, `viewer/index.html`):**
+  - Partición del frontend en **8 módulos JS** cohesivos (`core.js`, `shell.js`, `data-loader.js`, `omnibox.js`, `feed.js`, `post-modal.js`, `profile.js` e `init.js`) y **8 hojas de estilo CSS** por dominio (`base.css`, `shell.css`, `feed.css`, `profile.css`, `post-modal.css`, `activity.css`, `faq.css` y `themes.css`), manteniendo 100% compatibilidad directa con `file://` y HTTP sin dependencias externas y conservando intacto el contrato `window.RedditFeedViewerAPI`.
+- **Pruebas automatizadas y documentación (`tests/helpers/viewer_test_utils.js`, `tests/test_viewer_dom.js`, `tests/test_activity_engine.js`, `tests/test_descargar_media.js`, `viewer/faq.js`, `Documentation/*`):**
+  - Nuevo cargador modular `runViewerAppInSandbox()` y auditorías estáticas permanentes de IDs DOM, hojas CSS y contrato interno `state.*` / `fn.*`, más pruebas unitarias y de integración para imágenes, Giphy, emotes, hidratación `--lite` y Modo Offline Estricto.
+  - Actualización de `README.md`, `Documentation/GUIA_FEED.md`, `Documentation/GUIA_PERFILES.md`, `Documentation/GUIA_MULTIMEDIA.md` y del modal contextual `❓ Ayuda` (`viewer/faq.js`).
+
+### Corregido
+- **Fallback retrocompatible de tokens Giphy en descarga CLI de comentarios (`descargar_media_comments.js`):** `extractUrlsFromComment()` convierte tokens nativos `![gif|img](giphy|<ID>...)` a `https://i.giphy.com/media/<ID>/giphy.gif` cuando el JSON de entrada no incluye `media_urls`, evitando descargas duplicadas en datasets actuales.
+
+---
+
 ## [1.4.0] — 2026-12-11
 
 ### Agregado

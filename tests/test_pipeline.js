@@ -238,11 +238,11 @@ test('validar_json.js (CLI feliz, bordes y modo interactivo): --help, válido, v
 });
 
 test('run_all_tests.js (unit): selección de suites según archivos modificados (--changed) y fallback de SHA nulo', async () => {
-  assert.deepEqual(runner.selectSuitesForFiles(['README.md', 'CHANGELOG.md', 'Documentation/GUIA_FEED.md']), []);
+  assert.deepEqual(runner.selectSuitesForFiles(['README.md', 'README.en.md', 'CHANGELOG.md', 'Documentation/GUIA_FEED.md']), []);
   assert.deepEqual(runner.selectSuitesForFiles(['buscar.js']), ['test_pipeline.js', 'test_buscar.js']);
   assert.deepEqual(runner.selectSuitesForFiles(['descargar_contenido.js']), ['test_pipeline.js', 'test_descargar_media.js']);
   assert.deepEqual(
-    runner.selectSuitesForFiles(['viewer/styles.css']),
+    runner.selectSuitesForFiles(['viewer/styles/base.css']),
     ['test_pipeline.js', 'test_viewer_dom.js', 'test_activity_engine.js']
   );
   assert.deepEqual(

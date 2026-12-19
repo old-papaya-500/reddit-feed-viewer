@@ -156,7 +156,7 @@
 
             <p class="faq-subhead">3b) Imágenes y GIFs en Comentarios (<code>descargar_media_comments.js</code>)</p>
             <p class="faq-paragraph">
-              Escanea un <code>*_comentarios.json</code>, descarga imágenes y GIFs embebidos en <code>descargas/&lt;dataset&gt;/media/comentarios/</code> y genera <code>media_comments.json</code> (4 hilos por defecto, hasta 8; checkpoint cada 20 comentarios en <code>.&lt;nombre&gt;_descarga_comments_checkpoint.json</code>).
+              Escanea un <code>*_comentarios.json</code>, descarga imágenes y GIFs embebidos (incluyendo conversión retrocompatible de tokens nativos <code>![gif|img](giphy|&lt;ID&gt;...)</code> cuando el JSON no incluye <code>media_urls</code>) en <code>descargas/&lt;dataset&gt;/media/comentarios/</code> y genera <code>media_comments.json</code> (4 hilos por defecto, hasta 8; checkpoint cada 20 comentarios en <code>.&lt;nombre&gt;_descarga_comments_checkpoint.json</code>).
             </p>
             ${renderCodeBlock('Modo interactivo (multimedia en comentarios)', 'node descargar_media_comments.js')}
             ${renderCodeBlock('CLI en paralelo (hasta 8 hilos)', 'node descargar_media_comments.js --input argentina_2026_01_comentarios.json --concurrency 4')}
@@ -244,7 +244,7 @@
           bodyHtml: `
             <ul class="faq-list">
               <li><strong>Tarjetas del Feed:</strong> muestran autor clickeable (o <em><code>[deleted]</code></em> preservando el post), comunidad, flair, badge automático de medio (<code>🖼️ Imagen</code>, <code>🖼️ Galería</code>, <code>🎬 Video</code>, <code>🔗 Enlace externo</code>), fecha ART y score.</li>
-              <li><strong>Modal de discusión:</strong> reconstruye el árbol jerárquico completo (<code>t3_</code> y <code>t1_</code>) ordenado por mayor score en cada nivel. Con <code>Offline: OFF</code> enriquece automáticamente textos, videos o galerías faltantes desde Arctic Shift.</li>
+              <li><strong>Modal de discusión:</strong> reconstruye el árbol jerárquico completo (<code>t3_</code> y <code>t1_</code>) ordenado por mayor score en cada nivel. Con <code>Offline: OFF</code> enriquece automáticamente textos, videos o galerías faltantes desde Arctic Shift y renderiza en vivo las <strong>imágenes y GIFs embebidos en comentarios</strong> (URLs directas como <code>preview.redd.it</code> / <code>i.redd.it</code>, Markdown y tokens nativos como <code>![gif](giphy|...)</code> o emotes/<code>media_urls</code>, con fallback ante enlaces caídos y placeholder explícito en <code>Offline: ON</code>).</li>
               <li><strong>Datasets en Modo Ligero (<code>--lite</code>):</strong> si los comentarios se extrajeron sin texto para ahorrar ~70% de disco, con <code>Offline: OFF</code> el visor hidrata bajo demanda los textos del post abierto en lotes de 100.</li>
             </ul>
           `
